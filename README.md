@@ -193,11 +193,11 @@ independently and has been used every day in the work of the Institute
 since September 2026.
 
 Its author, **Iryna Laba (Miren)**, is a psychologist, writer, researcher and
-systems architect. She founded the **MiREN Institute of Living Education** in
+system architect. She founded the **MiREN Institute of Living Education** in
 Ukraine and runs it every day inside a system she designed and built together
-with AI agents - without knowing how to program. She directs the agents in
-plain language and by voice; the agents write the code under her architecture
-and control.
+with AI agents. She practises non-programmer agentic engineering: she directs
+the agents in plain language and by voice, and the agents write the code under
+her architecture and control.
 
 In such a system, quality cannot rest on reading code. It rests on the
 coherence of the whole: rules, gates and checks, one source of truth, memory

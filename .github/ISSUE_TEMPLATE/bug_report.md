@@ -16,7 +16,7 @@ labels: bug
 ```
 2. Command:
 ```
-gates before ...
+kept-word before ...
 ```
 3. Full output and exit code:
 ```
@@ -24,7 +24,7 @@ gates before ...
 ```
 
 **Environment**
-- agent-gates version (`gates --version`):
+- KeptWord version (`kept-word --version`):
 - Python version:
 - Operating system:
 - Agent / integration (Claude Code hooks, own script, other):

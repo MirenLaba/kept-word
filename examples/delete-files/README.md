@@ -7,18 +7,18 @@ Gates before anything is deleted. Shows three things:
 3. **Overrides** - `allow_override` is `true`, so a person can pass a failed stop once:
 
    ```bash
-   gates before delete-files --param path=tmp/cache --override "<YOUR_REASON>"
+   kept-word before delete-files --param path=tmp/cache --override "<YOUR_REASON>"
    ```
 
-   The override is not silent: it goes to the review queue (`gates blocks list`)
+   The override is not silent: it goes to the review queue (`kept-word blocks list`)
    and stays there until someone describes how the rules were improved
-   (`gates blocks close B-0001 --how "..."`).
+   (`kept-word blocks close B-0001 --how "..."`).
 
 Replace `<YOUR_...>` placeholders, then:
 
 ```bash
-gates validate
-gates before delete-files --param path=<YOUR_TARGET>
+kept-word validate
+kept-word before delete-files --param path=<YOUR_TARGET>
 ```
 
 With the Claude Code hook installed, any Bash command matching `rm`, `del`,

@@ -14,14 +14,14 @@ RECONCILE_RULE = {
     "severity": "stop",
     "why": "After context compaction an agent continues from a summary and loses details.",
     "text": "A snapshot was taken before compaction and has not been reconciled. "
-            "Read .gates/snapshots/latest.md, check it, then run: gates reconcile --note \"...\"",
+            "Read .keptword/snapshots/latest.md, check it, then run: kept-word reconcile --note \"...\"",
 }
 
 
 def load(store: Store) -> Tuple[Dict[str, Any], List[Dict[str, Any]], str]:
     path = store.rules_path()
     if not path:
-        raise rules_mod.RulesError("no rules file in %s (run: gates init)" % store.dir)
+        raise rules_mod.RulesError("no rules file in %s (run: kept-word init)" % store.dir)
     settings, rules = rules_mod.load(path)
     return settings, rules, rules_mod.rules_dir(path)
 
@@ -110,7 +110,7 @@ def check_finish(store: Store, task: str, evidence: List[str], evidence_cmds: Li
     instr = None
     if not instruction:
         problems.append("no owner instruction linked: give --instruction <id> or --instruction latest "
-                        "(record it first with: gates log-instruction \"...\")")
+                        "(record it first with: kept-word log-instruction \"...\")")
     else:
         instr = memory.find_instruction(store, instruction)
         if not instr:

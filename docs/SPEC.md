@@ -1,8 +1,8 @@
-# agent-gates specification
+# KeptWord specification
 
-Version of this document: for agent-gates **0.2.0**, rules **format 1**.
+Version of this document: for KeptWord **0.2.0**, rules **format 1**.
 Audience: AI agents and programmers who install, configure, extend or embed
-agent-gates. People who just want to set it up should read
+KeptWord. People who just want to set it up should read
 [SETUP.md](SETUP.md) instead.
 
 The key words MUST, MUST NOT, SHOULD and MAY are used as in RFC 2119.
@@ -15,7 +15,7 @@ Contents:
 [5. Check types](#5-check-types) ·
 [6. Evaluation](#6-how-a-gate-is-evaluated) ·
 [7. CLI and exit codes](#7-command-line-and-exit-codes) ·
-[8. JSON output](#8-json-output-of-gates-before---json) ·
+[8. JSON output](#8-json-output-of-kept-word-before---json) ·
 [9. Logs (JSONL)](#9-log-formats) ·
 [10. Hooks](#10-hook-contracts-claude-code) ·
 [11. Errors](#11-behaviour-on-errors-fail-closed) ·
@@ -34,19 +34,19 @@ Contents:
 
 ## 2. Files and where they live
 
-The **project root** is, in order of precedence: `--root`, `$GATES_ROOT`,
+The **project root** is, in order of precedence: `--root`, `$KEPTWORD_ROOT`,
 `$CLAUDE_PROJECT_DIR`, the current directory. Everything lives in
-`<root>/.gates/`:
+`<root>/.keptword/`:
 
 | Path | Written by | Content |
 |---|---|---|
 | `rules.json` (or `rules.yaml` / `rules.yml`) | you | rules and settings (section 3) |
 | `checks/*.py` | you | your own `python` checks (convention, any path works) |
-| `journal.jsonl` | agent-gates, append-only | one line per gate run and per state change (9.1) |
-| `blocks.jsonl` | agent-gates | the review queue (9.2) |
-| `instructions.jsonl` | agent-gates | owner instructions, word for word (9.3) |
-| `state.json` | agent-gates | flags, e.g. a snapshot waiting for reconciliation (9.4) |
-| `snapshots/SNAPSHOT-<stamp>.md`, `snapshots/latest.md` | agent-gates | snapshots before compaction (9.5) |
+| `journal.jsonl` | KeptWord, append-only | one line per gate run and per state change (9.1) |
+| `blocks.jsonl` | KeptWord | the review queue (9.2) |
+| `instructions.jsonl` | KeptWord | owner instructions, word for word (9.3) |
+| `state.json` | KeptWord | flags, e.g. a snapshot waiting for reconciliation (9.4) |
+| `snapshots/SNAPSHOT-<stamp>.md`, `snapshots/latest.md` | KeptWord | snapshots before compaction (9.5) |
 
 If several rule files exist, the first of `rules.json`, `rules.yaml`,
 `rules.yml` is used. Relative paths inside checks are resolved against the
@@ -55,7 +55,7 @@ If several rule files exist, the first of `rules.json`, `rules.yaml`,
 ## 3. Rules file (format 1)
 
 The structure is defined by [`schema/rules.schema.json`](../schema/rules.schema.json)
-(JSON Schema 2020-12). `gates schema` prints it; `gates validate` applies it.
+(JSON Schema 2020-12). `kept-word schema` prints it; `kept-word validate` applies it.
 Editors that understand JSON Schema can use it via
 `"$schema": "<path-or-url-to>/rules.schema.json"`.
 
@@ -116,7 +116,7 @@ Any other key is an error (a typo such as `severty` must not be silently ignored
 
 ### 3.4 Validation
 
-`gates validate` runs two layers and reports every problem with the rule id
+`kept-word validate` runs two layers and reports every problem with the rule id
 and the field, e.g. `rule MAIL-01: check: missing required 'max_age_hours'`.
 
 1. The JSON Schema.
@@ -237,7 +237,7 @@ every run; it runs with your permissions.
 
 ## 6. How a gate is evaluated
 
-`gates before <action>`:
+`kept-word before <action>`:
 
 1. Load and validate the rules (section 3.4); on failure exit 1.
 2. If `state.json` has `pending_reconcile: true`, add the built-in stop
@@ -256,7 +256,7 @@ every run; it runs with your permissions.
 
 `--dry-run` performs steps 1-4 only and writes nothing.
 
-`gates check-finish` passes only if: `--task` is not empty; at least one
+`kept-word check-finish` passes only if: `--task` is not empty; at least one
 `--evidence FILE` (exists, non-empty) or `--evidence-cmd CMD` (exit 0, run
 literally) is given and all of them hold; `--instruction ID|latest` names a
 recorded instruction; and every `stop` rule for the special action `finish`
@@ -266,25 +266,25 @@ passes. Failed finish rules are queued with `source: "finish"`.
 
 | Command | Exit codes |
 |---|---|
-| `gates before <action> [--param k=v]... [--override R] [--json] [--dry-run]` | 0 pass (or overridden), 2 blocked, 1 rules missing/invalid |
-| `gates check-finish --task T [--evidence F]... [--evidence-cmd C]... [--instruction ID\|latest]` | 0 pass, 2 blocked, 1 rules invalid |
-| `gates validate [--strict] [--json] [--file F]` | 0 valid, 1 problems (or warnings with `--strict`) |
-| `gates schema` | 0; prints the JSON Schema |
-| `gates doctor` | 0 nothing to fix, 1 something to fix; writes nothing |
-| `gates hook-test --tool T [--input JSON]` | 0 not gated or passes, 2 would block; writes nothing |
-| `gates init` | 0; creates `.gates/rules.json` unless a rules file exists |
-| `gates log-instruction TEXT\|-` / `gates instructions [--last N]` | 0; 1 on empty text |
-| `gates snapshot [--reason R]` / `gates reconcile --note N` | 0; `reconcile` 1 if nothing waits or the note is shorter than 15 characters |
-| `gates blocks list [--all]` / `close ID --how H [--with-owner]` / `add --source S --detail D [--action A]` | 0; `close` 1 if `--how` is shorter than 15 characters or the id is unknown/closed |
-| `gates status` | 0 |
-| `gates hook <event>` | section 10 |
+| `kept-word before <action> [--param k=v]... [--override R] [--json] [--dry-run]` | 0 pass (or overridden), 2 blocked, 1 rules missing/invalid |
+| `kept-word check-finish --task T [--evidence F]... [--evidence-cmd C]... [--instruction ID\|latest]` | 0 pass, 2 blocked, 1 rules invalid |
+| `kept-word validate [--strict] [--json] [--file F]` | 0 valid, 1 problems (or warnings with `--strict`) |
+| `kept-word schema` | 0; prints the JSON Schema |
+| `kept-word doctor` | 0 nothing to fix, 1 something to fix; writes nothing |
+| `kept-word hook-test --tool T [--input JSON]` | 0 not gated or passes, 2 would block; writes nothing |
+| `kept-word init` | 0; creates `.keptword/rules.json` unless a rules file exists |
+| `kept-word log-instruction TEXT\|-` / `kept-word instructions [--last N]` | 0; 1 on empty text |
+| `kept-word snapshot [--reason R]` / `kept-word reconcile --note N` | 0; `reconcile` 1 if nothing waits or the note is shorter than 15 characters |
+| `kept-word blocks list [--all]` / `close ID --how H [--with-owner]` / `add --source S --detail D [--action A]` | 0; `close` 1 if `--how` is shorter than 15 characters or the id is unknown/closed |
+| `kept-word status` | 0 |
+| `kept-word hook <event>` | section 10 |
 
 **Rule for callers: treat every non-zero exit as "do not proceed".** Exit 2
 means a gate said no; exit 1 means the gate could not run (configuration or
 internal error) - also no. A command-line usage error (unknown option) exits 2
 with `usage:` on stderr and writes nothing.
 
-## 8. JSON output of `gates before --json`
+## 8. JSON output of `kept-word before --json`
 
 ```json
 {
@@ -303,14 +303,14 @@ with `usage:` on stderr and writes nothing.
 ```
 
 `kind` is the check type, `reminder` for a rule without a check, or
-`built-in` for `GATES-RECONCILE`. `gates validate --json` prints
+`built-in` for `GATES-RECONCILE`. `kept-word validate --json` prints
 `{"file", "ok", "problems": [...], "warnings": [...]}`.
 
 ## 9. Log formats
 
 All logs are UTF-8 JSON Lines, one object per line, appended. Timestamps are
 local time with offset, ISO 8601 to the second (`2026-01-31T18:05:00+02:00`).
-Readers MUST skip lines that do not parse (agent-gates does). Fields may be
+Readers MUST skip lines that do not parse (KeptWord does). Fields may be
 added in later versions; readers MUST ignore unknown fields.
 
 ### 9.1 `journal.jsonl`
@@ -362,13 +362,13 @@ command. Written to `SNAPSHOT-<YYYYMMDDTHHMMSS>.md` and `latest.md`.
 
 ## 10. Hook contracts (Claude Code)
 
-`gates hook <event>` reads one JSON object on stdin and answers with an exit
+`kept-word hook <event>` reads one JSON object on stdin and answers with an exit
 code, stdout and stderr, following Claude Code's hook protocol: exit 0 =
 continue (stdout of `SessionStart` is added to the agent's context), exit 2 =
 block (stderr is shown to the agent). Check the current Claude Code hooks
 documentation if your version differs.
 
-| Event (`gates hook ...`) | Claude Code hook | Reads from stdin | Exit / output |
+| Event (`kept-word hook ...`) | Claude Code hook | Reads from stdin | Exit / output |
 |---|---|---|---|
 | `pre-tool-use` | `PreToolUse` | `tool_name`, `tool_input` | 0 if no rules file, no `hook_map` match, or all matched gates pass; **2** with an explanation on stderr if a matched gate blocks, the rules file is invalid, stdin is not a JSON object, or an internal error occurs |
 | `pre-compact` | `PreCompact` | `trigger` (optional) | always 0; takes a snapshot, sets `pending_reconcile`; stderr names the snapshot |
@@ -414,13 +414,13 @@ receives the parameters `subject` plus every top-level tool-input field whose
 value is a string or a number (as a string), so rules can use `{subject}`,
 `{command}`, `{file_path}`, `{to}`...
 
-`gates hook-test --tool Bash --input '{"command": "..."}'` shows which entries
+`kept-word hook-test --tool Bash --input '{"command": "..."}'` shows which entries
 match and what the gates would say, without recording anything.
 
 ### 10.4 Other agents
 
-Any agent or script integrates through the CLI: run `gates before <action>`
-before the action and proceed only on exit 0; run `gates check-finish` before
+Any agent or script integrates through the CLI: run `kept-word before <action>`
+before the action and proceed only on exit 0; run `kept-word check-finish` before
 reporting a task as done. Prefer calling it from the code that performs the
 action, so it does not depend on the agent remembering.
 
@@ -429,7 +429,7 @@ action, so it does not depend on the agent remembering.
 | Situation | Result |
 |---|---|
 | Rules file is not valid JSON/YAML, or fails validation | every command that needs rules exits 1; `pre-tool-use` exits 2 |
-| Rules file uses a newer `format` | exit 1: "upgrade agent-gates"; `pre-tool-use` exits 2 |
+| Rules file uses a newer `format` | exit 1: "upgrade KeptWord"; `pre-tool-use` exits 2 |
 | A placeholder has no value | the check fails |
 | A file to inspect is missing, unreadable or not a valid document | the check fails (`missing_ok` is the only opt-out, for `regex_absent`) |
 | A `python` check raises, or its file/function is missing | the check fails |
@@ -456,7 +456,7 @@ These behaviours are covered by `tests/test_fail_closed.py`.
   now errors instead of being ignored - put your own annotations under `x-`
   keys. From 0.2.0 on, a change that makes an existing valid file invalid or
   changes its meaning MUST increase `format`.
-- agent-gates refuses a file whose `format` is higher than it understands,
+- KeptWord refuses a file whose `format` is higher than it understands,
   instead of guessing.
 - Log formats (section 9) only gain fields within a format version; readers
   ignore unknown fields.

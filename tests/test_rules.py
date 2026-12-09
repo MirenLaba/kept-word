@@ -2,7 +2,7 @@ import json
 import os
 import unittest
 
-from agent_gates import rules as R
+from keptword import rules as R
 from tests.helpers import GateCase, rule
 
 EXAMPLES = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "examples")
@@ -38,7 +38,7 @@ class ValidateTest(unittest.TestCase):
 
     def test_shipped_examples_are_valid(self):
         for name in os.listdir(EXAMPLES):
-            path = os.path.join(EXAMPLES, name, ".gates", "rules.json")
+            path = os.path.join(EXAMPLES, name, ".keptword", "rules.json")
             if os.path.exists(path):
                 with open(path, encoding="utf-8") as fh:
                     self.assertEqual(R.validate(json.load(fh)), [], name)
@@ -50,7 +50,7 @@ class YamlTest(GateCase):
             import yaml  # noqa: F401
         except ImportError:
             self.skipTest("PyYAML not installed")
-        self.write(".gates/rules.yaml",
+        self.write(".keptword/rules.yaml",
                    "rules:\n  - id: Y-01\n    severity: stop\n    applies_to: [act]\n"
                    "    check: {type: file_exists, path: ok.flag}\n"
                    "    why: test\n    text: need flag\n")

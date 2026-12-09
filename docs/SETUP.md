@@ -1,4 +1,4 @@
-# Set up agent-gates in 10 minutes: your first 3 rules
+# Set up KeptWord in 10 minutes: your first 3 rules
 
 [Українською](SETUP.uk.md) · For AI agents: [AGENTS.md](../AGENTS.md) · Every detail: [SPEC.md](SPEC.md)
 
@@ -31,7 +31,7 @@ If nothing has gone wrong yet, write what you are most afraid of.
 
 Copy this message to your AI assistant (Claude Code, Cursor or similar):
 
-> Please install agent-gates for this folder. Read its AGENTS.md first and
+> Please install KeptWord for this folder. Read its AGENTS.md first and
 > follow it. Here are three things that went wrong in my work: (paste your
 > three stories). Turn each into a gate with my story as the reason. Then show
 > me that each gate stops the problem and lets the fixed version through.
@@ -58,7 +58,7 @@ If you only see PASS, the gate is not checking anything yet. Say so.
 Ask: *"Make the gates run automatically before these actions, not only when
 you remember."* With Claude Code this is done with "hooks"; with any other
 assistant, the command that sends or deletes calls the gate first. Then ask:
-*"Run `gates doctor` and tell me in plain words if anything is missing."*
+*"Run `kept-word doctor` and tell me in plain words if anything is missing."*
 
 That's all. From now on:
 
@@ -123,10 +123,10 @@ would not help you much:
   checks can find them.
 - Do not let anyone - including the assistant - "fix" a stop by deleting or
   weakening the rule. Fix the cause, or make the rule more precise together.
-- Logs in the `.gates` folder may contain private text. Keep them private.
+- Logs in the `.keptword` folder may contain private text. Keep them private.
 
 ## If it does not work
 
 See "Why doesn't it work for me?" in the [FAQ](../FAQ.md#why-doesnt-it-work-for-me-10-common-causes).
-The fastest first step: ask your assistant to run `gates doctor` and explain
+The fastest first step: ask your assistant to run `kept-word doctor` and explain
 the result in plain words.

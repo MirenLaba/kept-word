@@ -1,13 +1,13 @@
-"""Where agent-gates keeps its files, and small helpers for reading and writing them.
+"""Where KeptWord keeps its files, and small helpers for reading and writing them.
 
-Everything lives in one folder, ``.gates/`` inside your project root:
+Everything lives in one folder, ``.keptword/`` inside your project root:
 
-    .gates/rules.json        your rules (or rules.yaml / rules.yml if PyYAML is installed)
-    .gates/journal.jsonl     one line per gate run (append-only)
-    .gates/blocks.jsonl      the queue of stops that must be reviewed
-    .gates/instructions.jsonl  the owner's instructions, recorded word for word
-    .gates/state.json        small state flags (for example "snapshot not yet reconciled")
-    .gates/snapshots/        state snapshots taken before context compaction
+    .keptword/rules.json        your rules (or rules.yaml / rules.yml if PyYAML is installed)
+    .keptword/journal.jsonl     one line per gate run (append-only)
+    .keptword/blocks.jsonl      the queue of stops that must be reviewed
+    .keptword/instructions.jsonl  the owner's instructions, recorded word for word
+    .keptword/state.json        small state flags (for example "snapshot not yet reconciled")
+    .keptword/snapshots/        state snapshots taken before context compaction
 """
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ import json
 import os
 from typing import Any, Dict, List, Optional
 
-GATES_DIR = ".gates"
+GATES_DIR = ".keptword"
 RULE_FILE_NAMES = ("rules.json", "rules.yaml", "rules.yml")
 
 
@@ -30,7 +30,7 @@ class Store:
     def __init__(self, root: Optional[str] = None) -> None:
         root = (
             root
-            or os.environ.get("GATES_ROOT")
+            or os.environ.get("KEPTWORD_ROOT")
             or os.environ.get("CLAUDE_PROJECT_DIR")
             or os.getcwd()
         )

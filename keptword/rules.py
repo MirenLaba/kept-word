@@ -153,8 +153,8 @@ def load(path: str) -> Tuple[Dict[str, Any], List[Dict[str, Any]]]:
     data = load_file(path)
     fmt = data.get("format", FORMAT_VERSION) if isinstance(data, dict) else FORMAT_VERSION
     if isinstance(fmt, int) and not isinstance(fmt, bool) and fmt > FORMAT_VERSION:
-        raise RulesError("%s uses rules format %d, but this agent-gates understands format %d - "
-                         "upgrade agent-gates" % (path, fmt, FORMAT_VERSION))
+        raise RulesError("%s uses rules format %d, but this KeptWord understands format %d - "
+                         "upgrade KeptWord" % (path, fmt, FORMAT_VERSION))
     problems = validate(data)
     if problems:
         raise RulesError("rules file %s has problems:\n  - %s" % (path, "\n  - ".join(problems)))

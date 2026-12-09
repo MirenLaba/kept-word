@@ -3,7 +3,7 @@ requires = ["setuptools>=61"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "agent-gates"
+name = "kept-word"
 version = "0.2.0"
 description = "Turn the rules you give an AI agent into gates it must pass before acting."
 readme = "README.md"
@@ -15,10 +15,11 @@ dependencies = []
 yaml = ["PyYAML>=5.1"]
 
 [project.scripts]
-gates = "agent_gates.cli:main"
+kept-word = "keptword.cli:main"
+kw = "keptword.cli:main"
 
 [tool.setuptools]
-packages = ["agent_gates"]
+packages = ["keptword"]
 
 [tool.setuptools.package-data]
-agent_gates = ["rules.schema.json"]
+keptword = ["rules.schema.json"]

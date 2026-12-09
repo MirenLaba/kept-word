@@ -2,23 +2,23 @@
 
 Claude Code can run a command at fixed moments of a session ("hooks"). It
 passes a JSON object on stdin and reads the exit code: `0` continues, `2`
-blocks, and the text on stderr is shown to the agent. agent-gates provides one
-entry point for each moment: `gates hook <event>`.
+blocks, and the text on stderr is shown to the agent. KeptWord provides one
+entry point for each moment: `kept-word hook <event>`.
 
 Copy the `"hooks"` block from [`settings.example.json`](settings.example.json)
 into your project's `.claude/settings.json` (or merge it with what is already
-there). If `gates` is not on your PATH, use `python -m agent_gates hook <event>`
-and make sure the package is installed (`pip install -e <path-to-agent-gates>`).
+there). If `kept-word` is not on your PATH, use `python -m keptword hook <event>`
+and make sure the package is installed (`pip install -e <path-to-kept-word>`).
 
 Hook commands run with your user permissions. Read them before you enable them.
 
 | Hook | Command | What it does | Which pain it addresses |
 |---|---|---|---|
-| `SessionStart` | `gates hook session-start` | Prints open stops and the owner's latest instructions into the agent's context. If a snapshot is waiting, prints it and tells the agent to reconcile first. | Lost context after compaction or a new session |
-| `UserPromptSubmit` | `gates hook user-prompt` | Records every message of the owner word for word in `.gates/instructions.jsonl`. Optional. | "Done" without the owner's actual words |
-| `PreToolUse` | `gates hook pre-tool-use` | Matches the tool call against `settings.hook_map`. A match runs `gates before <action>`; a failed `stop` blocks the call (exit 2) and explains why. | Rules the agent "knows" but breaks |
-| `PreCompact` | `gates hook pre-compact` | Saves `.gates/snapshots/latest.md` and closes all gates until `gates reconcile --note "..."` is run. | Lost context after compaction |
-| `Stop` | `gates hook stop` | Refuses to end the turn while a snapshot is not reconciled, and (if `stop_requires_logged_instruction` is on) while the owner's last message is not recorded. | Unverified "done" |
+| `SessionStart` | `kept-word hook session-start` | Prints open stops and the owner's latest instructions into the agent's context. If a snapshot is waiting, prints it and tells the agent to reconcile first. | Lost context after compaction or a new session |
+| `UserPromptSubmit` | `kept-word hook user-prompt` | Records every message of the owner word for word in `.keptword/instructions.jsonl`. Optional. | "Done" without the owner's actual words |
+| `PreToolUse` | `kept-word hook pre-tool-use` | Matches the tool call against `settings.hook_map`. A match runs `kept-word before <action>`; a failed `stop` blocks the call (exit 2) and explains why. | Rules the agent "knows" but breaks |
+| `PreCompact` | `kept-word hook pre-compact` | Saves `.keptword/snapshots/latest.md` and closes all gates until `kept-word reconcile --note "..."` is run. | Lost context after compaction |
+| `Stop` | `kept-word hook stop` | Refuses to end the turn while a snapshot is not reconciled, and (if `stop_requires_logged_instruction` is on) while the owner's last message is not recorded. | Unverified "done" |
 
 ## Mapping tool calls to actions
 
@@ -51,17 +51,17 @@ as `{command}`, `{file_path}` and so on.
 
 ## Any other agent
 
-agent-gates does not depend on Claude Code. For any agent or script, put this
+KeptWord does not depend on Claude Code. For any agent or script, put this
 instruction in the agent's system prompt or tool wrapper:
 
-> Before any action listed in `.gates/rules.json`, run `gates before <action>`.
+> Before any action listed in `.keptword/rules.json`, run `kept-word before <action>`.
 > Exit code 2 means stop: do not proceed and do not work around it. Before you
-> report a task as done, run `gates check-finish --task ... --evidence ... --instruction ...`.
+> report a task as done, run `kept-word check-finish --task ... --evidence ... --instruction ...`.
 
 Better still, call the CLI from the wrapper that executes the action, so the
 check does not depend on the agent remembering it:
 
 ```bash
-gates before send-mailing --param campaign="$CAMPAIGN" || exit 2
+kept-word before send-mailing --param campaign="$CAMPAIGN" || exit 2
 python send_mailing.py "$CAMPAIGN"
 ```

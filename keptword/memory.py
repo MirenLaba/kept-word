@@ -97,7 +97,7 @@ def snapshot(store: Store, settings: Dict[str, Any], reason: str = "manual") -> 
     parts += ["", "## After compaction: verify before continuing", ""]
     for item in DEFAULT_CHECKLIST + list(settings.get("reconcile_checklist", []) or []):
         parts.append("- [ ] %s" % item)
-    parts += ["", "Then run: gates reconcile --note \"what you checked and what you found\"", ""]
+    parts += ["", "Then run: kept-word reconcile --note \"what you checked and what you found\"", ""]
     body = "\n".join(parts)
     stamp = ts.replace(":", "").replace("-", "")[:15]
     path = store.path("snapshots", "SNAPSHOT-%s.md" % stamp)

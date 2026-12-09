@@ -1,4 +1,4 @@
-"""agent-gates fails closed: when a gate cannot decide, the action does not happen.
+"""KeptWord fails closed: when a gate cannot decide, the action does not happen.
 
 Every test here breaks something on purpose and asserts that the result is a stop
 (exit 2 for `before` and the PreToolUse hook, or a non-zero exit for configuration
@@ -24,7 +24,7 @@ class FailClosedTest(GateCase):
         return self.run_cli("hook", "pre-tool-use", stdin=raw)
 
     def test_rules_file_not_json(self):
-        self.write(".gates/rules.json", "{ not json")
+        self.write(".keptword/rules.json", "{ not json")
         self.assertEqual(self.before(), 1)            # non-zero: wrappers must not proceed
         self.assertEqual(self.hook(CALL)[0], 2)       # the hook blocks the tool call
 
@@ -40,7 +40,7 @@ class FailClosedTest(GateCase):
         self.assertEqual(self.before(), 2)
 
     def test_python_check_raises_or_is_missing(self):
-        self.write(".gates/checks/c.py", "def boom(ctx):\n    raise RuntimeError('bug')\n")
+        self.write(".keptword/checks/c.py", "def boom(ctx):\n    raise RuntimeError('bug')\n")
         self.rules([rule(applies=["send"], check={"type": "python", "callable": "checks/c.py:boom"}),
                     rule("R-02", applies=["send"], check={"type": "python", "callable": "checks/none.py:f"})])
         code, out, _ = self.run_cli("before", "send")
@@ -50,7 +50,7 @@ class FailClosedTest(GateCase):
 
     def test_command_cannot_start(self):
         self.rules([rule(applies=["send"], check={"type": "command_exit_zero",
-                                                   "command": ["no-such-program-agent-gates-test"]})])
+                                                   "command": ["no-such-program-keptword-test"]})])
         self.assertEqual(self.before(), 2)
 
     def test_regex_broken_after_filling_a_parameter(self):
@@ -76,7 +76,7 @@ class FailClosedTest(GateCase):
 
     def test_internal_error_in_hook_blocks(self):
         self.rules([rule(applies=["send"])], MAP)
-        with mock.patch("agent_gates.hooks.gate.before", side_effect=ZeroDivisionError("bug")):
+        with mock.patch("keptword.hooks.gate.before", side_effect=ZeroDivisionError("bug")):
             code, _, err = self.hook(CALL)
         self.assertEqual(code, 2)
         self.assertIn("internal error", err)
@@ -87,7 +87,7 @@ class FailClosedTest(GateCase):
         self.assertEqual(self.before("--override", "please let me through"), 2)
 
     def test_no_rules_file_means_not_set_up(self):
-        # The only open case, by design: a project without .gates/ has not opted in.
+        # The only open case, by design: a project without .keptword/ has not opted in.
         self.assertEqual(self.hook(CALL)[0], 0)
         self.assertEqual(self.before(), 1)
 

@@ -1,60 +1,53 @@
-# agent-gates
+# KeptWord
 
-**Turn the rules you give an AI agent into gates it must pass before acting.**
+**Your AI assistant can quote your rules - and still breaks them, forgets them
+after the conversation is compacted, and says "done" without proof.**
 
-For people and teams who run real work with AI agents **without being
-programmers**: e-mail and newsletters, documents and contracts, people's data,
-files, publications. You write your rules in plain language, each one growing
-out of a mistake that really happened (its `why`). Before the agent acts, the
-computer checks the rule; a failed stop is not worked around - it goes to a
-review queue and the system is improved. The owner's instructions are kept
-word for word, so every "done" can be traced to who asked for what. It is a
-practical tool for the human authorship and control that the
-[AI Autonomy Standard](<STANDARD_URL>) measures.
+*KeptWord - house rules your AI assistant can't skip: gates before every
+action, proof before every "done".*
 
-[Українською](README.uk.md) · **[Set up in 10 minutes](docs/SETUP.md)** · [For AI agents: AGENTS.md](AGENTS.md) · [Specification](docs/SPEC.md) · [FAQ](FAQ.md) · [Claude Code](integrations/claude-code/README.md) · [Examples](examples/)
+Guardrails for Claude Code, Codex and any agent that reads `AGENTS.md` - for
+people and teams who run e-mail, documents, files and people's data with AI,
+**without programming**. You write your rules in plain language, each one
+growing out of a mistake that really happened (its `why`). Built independently
+and used every day in the work of the MiREN Institute of Living Education
+since September 2026. It is a practical tool for the human authorship and
+control that the [AI Autonomy Standard](<STANDARD_URL>) measures.
 
-> Working name. The final name of the project is not decided yet.
+[Українською](README.uk.md) · **[Set up in 10 minutes](docs/SETUP.md)** · [For AI agents: AGENTS.md](AGENTS.md) · [Permissions recipe](docs/PERMISSIONS.md) · [Specification](docs/SPEC.md) · [FAQ](FAQ.md) · [Claude Code](integrations/claude-code/README.md) · [Codex / AGENTS.md](integrations/codex/README.md) · [Examples](examples/)
 
-## The problem
+## What's inside: one solution in five parts
 
-If you work with AI agents every day, you have probably seen this:
+1. **Gates before the action, each with its "why".** *The agent knows the rule
+   and breaks it anyway* - so before the action the computer checks the rule:
+   `kept-word before send-mailing` runs every rule for that action, a failed
+   `stop` returns exit code 2 and the action does not happen, and the reason
+   the rule exists is shown every time.
+2. **Snapshot before compaction, mandatory reconciliation after.** *A long
+   conversation is summarised and the detail that mattered is gone* - so
+   `kept-word snapshot` saves the owner's last instructions word for word, open
+   stops, recent gate runs and the files you choose, and every gate stays
+   closed until someone runs `kept-word reconcile --note "..."`.
+3. **"Done" only with evidence; the owner's words kept verbatim.** *The agent
+   reports success after the first step, and nobody can tell which instruction
+   it followed* - so `kept-word check-finish` accepts "done" only with an
+   evidence file or a command that succeeds, linked to an instruction recorded
+   word for word with `kept-word log-instruction`.
+4. **A permissions recipe: routine runs on its own, risky goes through
+   gates.** *You either click "allow" all day or stop reading what you allow* -
+   so [docs/PERMISSIONS.md](docs/PERMISSIONS.md) shows how to let the agent do
+   routine work without asking, and route every action with real-world effect
+   through a gate, for Claude Code and for Codex / `AGENTS.md`.
+5. **A stop queue: not worked around, refined.** *When a check fails, the
+   quickest path is to skip it "just this once"* - so every stop and every
+   override goes to `.keptword/blocks.jsonl`, and an entry is closed only by
+   describing how the rules or the system were improved. The rule is refined,
+   not removed.
 
-1. **The agent knows the rule and breaks it anyway.** The rule is written in a
-   prompt or a notes file. The agent can quote it. Then, in the middle of a
-   long task, it sends the mailing, deletes the folder or edits the production
-   config without the check the rule asked for.
-2. **Context is lost when the conversation is compacted.** A long session gets
-   summarised, and the agent continues from a summary that dropped exactly the
-   detail that mattered: what was already sent, what the owner said not to do.
-3. **"Done" without evidence.** The agent reports a task as finished because it
-   ran the first step, not because the result exists. Nobody can later tell
-   which instruction it was following.
-4. **A stop gets worked around.** When a check fails, the quickest path is to
-   skip it "just this once". The rule is quietly weakened and the same failure
-   comes back.
-
-A rule written as prose is advice. agent-gates makes it a **gate**: a check that
+A rule written as prose is advice. KeptWord makes it a **gate**: a check that
 runs *before* the action and refuses to let a `stop` rule be broken.
 
-## How it works
-
-- **Rules as gates.** Each rule has an id, a severity (`stop`, `warn`, `info`),
-  the actions it applies to, a machine check, the *reason it exists*, and the
-  text of the rule. `gates before send-mailing` runs every rule for that action.
-  A failed `stop` returns exit code 2: the action does not happen.
-- **Snapshot before compaction, reconciliation after.** `gates snapshot` saves
-  the owner's last instructions (word for word), open stops, recent gate runs
-  and the files you choose. Until someone runs `gates reconcile --note "..."`,
-  every gate stays closed.
-- **Finish only with evidence.** `gates check-finish` accepts "done" only with
-  an evidence file or a command that succeeds, linked to an owner instruction
-  recorded word for word with `gates log-instruction`.
-- **Stops go to a review queue.** Every stop and every override is written to
-  `.gates/blocks.jsonl`. An entry can be closed only by describing how the rules
-  or the system were improved. The rule is refined, not removed.
-
-Everything is plain files in `.gates/` inside your project: JSON rules, JSONL
+Everything is plain files in `.keptword/` inside your project: JSON rules, JSONL
 logs, Markdown snapshots. Python 3.9+, no required dependencies (PyYAML only if
 you prefer YAML rules).
 
@@ -67,18 +60,18 @@ following [AGENTS.md](AGENTS.md). Or try the ready example
 
 ```bash
 # 1. Install (from this folder)
-pip install -e .            # gives you the `gates` command
-# or, without installing:   python -m agent_gates ...
+pip install -e .            # gives you the `kept-word` command
+# or, without installing:   python -m keptword ...
 
 # 2. Create a rules file in your project
 cd <YOUR_PROJECT>
-gates init                  # creates .gates/rules.json with one starter rule
+kept-word init                  # creates .keptword/rules.json with one starter rule
 
-# 3. Write your first rule: open .gates/rules.json and replace the <YOUR_...> placeholders
-gates validate
+# 3. Write your first rule: open .keptword/rules.json and replace the <YOUR_...> placeholders
+kept-word validate
 
 # 4. Run the gate before the action
-gates before send-mailing
+kept-word before send-mailing
 echo $?                     # 0 = go, 2 = blocked
 ```
 
@@ -96,7 +89,7 @@ A rule looks like this:
 ```
 
 ```bash
-gates before send-mailing --param campaign=spring
+kept-word before send-mailing --param campaign=spring
 ```
 
 ```
@@ -104,7 +97,7 @@ gate: before send-mailing
   [STOP] MAIL-01: Send only a campaign whose text the owner approved.
          check: not found: mailing/approved/spring.ok
          why:   A draft campaign was once sent before the text was approved.
-RESULT: BLOCKED - do not proceed. The stop is queued for review (gates blocks list).
+RESULT: BLOCKED - do not proceed. The stop is queued for review (kept-word blocks list).
 ```
 
 ## Check types
@@ -115,7 +108,7 @@ RESULT: BLOCKED - do not proceed. The stop is queued for review (gates blocks li
 | `file_fresh` | `path`, `max_age_hours` | the newest matching file is younger than the limit |
 | `command_exit_zero` | `command` (string or list), `timeout_seconds` | the command exits with 0 |
 | `regex_absent` | `path` or `value`; `pattern` (one or a list); `flags`; `scope` (`line`/`text`); `extract` (`raw`/`html`/`docx`/`auto`); `only_if`; `missing_ok` | no pattern matches the (visible) text |
-| `python` | `callable` (`file.py:function`, relative to `.gates/`) | the function returns `True` or `(True, "detail")` |
+| `python` | `callable` (`file.py:function`, relative to `.keptword/`) | the function returns `True` or `(True, "detail")` |
 | *(no check)* | | always - a reminder shown every time |
 
 Any check can add `"negate": true`. `{name}` in a check is filled from
@@ -132,18 +125,18 @@ Severities: `stop` blocks the action, `warn` is shown but does not block,
 
 | Command | Purpose |
 |---|---|
-| `gates init` / `gates validate [--strict] [--json]` | create / check the rules file against the schema |
-| `gates doctor` | check the whole setup and say in plain words what to fix |
-| `gates before <action> [--param k=v] [--override REASON] [--json] [--dry-run]` | run the gate (`--dry-run` records nothing) |
-| `gates hook-test --tool T --input JSON` | show which gate an agent's tool call would trigger |
-| `gates schema` | print the JSON Schema of the rules file |
-| `gates check-finish --task T --evidence FILE --evidence-cmd CMD --instruction ID\|latest` | allow "done" only with evidence |
-| `gates log-instruction "<exact text>"` (or `-` for stdin) | record the owner's instruction word for word |
-| `gates instructions [--last N]` | show recorded instructions |
-| `gates snapshot [--reason R]` / `gates reconcile --note N` | before / after compaction |
-| `gates blocks list [--all]` / `close ID --how "..."` / `add` | the review queue |
-| `gates status` | what is open right now |
-| `gates hook <event>` | entry point for Claude Code hooks |
+| `kept-word init` / `kept-word validate [--strict] [--json]` | create / check the rules file against the schema |
+| `kept-word doctor` | check the whole setup and say in plain words what to fix |
+| `kept-word before <action> [--param k=v] [--override REASON] [--json] [--dry-run]` | run the gate (`--dry-run` records nothing) |
+| `kept-word hook-test --tool T --input JSON` | show which gate an agent's tool call would trigger |
+| `kept-word schema` | print the JSON Schema of the rules file |
+| `kept-word check-finish --task T --evidence FILE --evidence-cmd CMD --instruction ID\|latest` | allow "done" only with evidence |
+| `kept-word log-instruction "<exact text>"` (or `-` for stdin) | record the owner's instruction word for word |
+| `kept-word instructions [--last N]` | show recorded instructions |
+| `kept-word snapshot [--reason R]` / `kept-word reconcile --note N` | before / after compaction |
+| `kept-word blocks list [--all]` / `close ID --how "..."` / `add` | the review queue |
+| `kept-word status` | what is open right now |
+| `kept-word hook <event>` | entry point for Claude Code hooks |
 
 Exit codes: `0` pass, `2` blocked, `1` configuration or internal error.
 **Treat every non-zero exit as "do not proceed".**
@@ -166,9 +159,15 @@ Optional `"settings"` in the rules file:
   [`integrations/claude-code/settings.example.json`](integrations/claude-code/settings.example.json).
   Gates then run automatically before mapped tool calls, before compaction,
   at session start and at the end of each turn.
-- **Any other agent or script:** call `gates before <action>` from the wrapper
+- **Codex and any agent that reads `AGENTS.md`:** add the block from
+  [`integrations/codex/AGENTS.snippet.md`](integrations/codex/AGENTS.snippet.md)
+  to your project's `AGENTS.md` and run risky actions through the
+  [`gated`](integrations/codex/gated.sh) wrapper. See
+  [integrations/codex](integrations/codex/README.md).
+- **Any other agent or script:** call `kept-word before <action>` from the wrapper
   that performs the action, and stop on exit code 2. See the
   [integration guide](integrations/claude-code/README.md#any-other-agent).
+- **Which actions to allow without asking:** [docs/PERMISSIONS.md](docs/PERMISSIONS.md).
 
 ## Examples
 
@@ -179,7 +178,7 @@ Optional `"settings"` in the rules file:
 
 ## Fails closed
 
-When agent-gates cannot decide, the action does not happen: a broken rules
+When KeptWord cannot decide, the action does not happen: a broken rules
 file, a missing parameter, an unreadable document, a crashing check, a command
 that cannot start, unreadable hook input or an internal error in the
 PreToolUse hook - all of them stop the action instead of letting it through.
@@ -187,32 +186,11 @@ The only open case is a project that has no rules file at all (it has not
 opted in). The full list is in [SPEC section 11](docs/SPEC.md#11-behaviour-on-errors-fail-closed)
 and every case is a test in [`tests/test_fail_closed.py`](tests/test_fail_closed.py).
 
-## How this differs from other agent guardrails
-
-There are good tools that put guardrails around AI **coding** agents - for
-example agent-guardrails, agent-guard, AgentTrail Guard, agentic-os, and
-commercial application-security platforms. As far as their public
-descriptions go, they focus on code: tests, git operations, secrets, risky
-shell commands. That is important work, and agent-gates can run next to them.
-
-agent-gates aims at a different job:
-
-| | Code-safety guardrails | agent-gates |
-|---|---|---|
-| Main users | developers | people and teams running operations with AI, often without programming |
-| What is protected | the codebase, the repository, credentials | actions with real-world effect: messages to people, documents, data about people, files, publications |
-| Where rules come from | security policies, best practice | the owner's own incidents, each with its `why` in plain words |
-| After a stop | fix and retry | the stop is queued; it is closed only by describing how the system was improved |
-| Owner's words | - | recorded word for word; "done" must link to an instruction and evidence |
-| Context compaction | - | snapshot before, gates closed until reconciled after |
-
-Use a code guardrail to keep your repository safe, and agent-gates to keep
-your operations and your authorship in your hands. Before relying on any of
-these tools, check how it behaves when its own configuration is broken.
-
 ## Story
 
-This tool comes from a working system, not from a lab.
+This tool comes from a working system, not from a lab. It was built
+independently and has been used every day in the work of the Institute
+since September 2026.
 
 Its author, **Iryna Laba (Miren)**, is a psychologist, writer, researcher and
 systems architect. She founded the **MiREN Institute of Living Education** in

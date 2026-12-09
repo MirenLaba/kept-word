@@ -20,10 +20,10 @@ including the agent, can skip a failed check "just this once".
 
 ## Try it (2 minutes)
 
-From the folder where you downloaded agent-gates:
+From the folder where you downloaded KeptWord:
 
 ```bash
-python -m agent_gates --root examples/mass-mailing-no-code before send-newsletter
+python -m keptword --root examples/mass-mailing-no-code before send-newsletter
 ```
 
 You will see two stops: `bohdan@example.org` unsubscribed but is still a
@@ -36,14 +36,14 @@ Run the same command again: `RESULT: PASS`.
 
 ## Make it yours
 
-1. Copy the `.gates` folder into the folder where your mailing files live.
-2. Open `.gates/checks/mailing.py` and change only the four lines in CAPITALS:
+1. Copy the `.keptword` folder into the folder where your mailing files live.
+2. Open `.keptword/checks/mailing.py` and change only the four lines in CAPITALS:
    where your recipient list, unsubscribe list and sent log are, and your
    provider's daily limit.
-3. In `.gates/rules.json`, rewrite each `why` with what happened to **you** -
+3. In `.keptword/rules.json`, rewrite each `why` with what happened to **you** -
    the gate shows this reason every time it stops, so it should be yours.
 4. Tell your agent once: *"Before any newsletter run
-   `gates before send-newsletter`; if it says BLOCKED, stop and tell me why."*
+   `kept-word before send-newsletter`; if it says BLOCKED, stop and tell me why."*
    With Claude Code you can make this automatic: see
    [the integration guide](../../integrations/claude-code/README.md); the
    `hook_map` line already maps any command containing `send_newsletter`.

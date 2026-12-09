@@ -41,14 +41,14 @@ def _subject(tool: str, tool_input: Dict[str, Any], field: Optional[str]) -> str
 
 
 def _format_block(rep: Dict[str, Any]) -> str:
-    lines = ["agent-gates: '%s' is BLOCKED." % rep["action"]]
+    lines = ["kept-word: '%s' is BLOCKED." % rep["action"]]
     for x in rep["results"]:
         if not x["ok"] and x["severity"] == "stop":
             lines.append("- [%s] %s" % (x["id"], x["text"]))
             lines.append("  check: %s" % x["detail"])
             lines.append("  why this rule exists: %s" % x["why"])
     lines.append("Do not work around this gate. Fix the cause, or tell the owner what is missing. "
-                 "The stop is recorded in .gates/blocks.jsonl for review.")
+                 "The stop is recorded in .keptword/blocks.jsonl for review.")
     return "\n".join(lines)
 
 
@@ -59,7 +59,7 @@ def pre_tool_use(store: Store, data: Dict[str, Any]) -> Out:
         settings = gate.load(store)[0]
     except RulesError as e:
         # A broken rules file must not silently let everything through.
-        return 2, "", "agent-gates: rules file problem - fix it before acting:\n%s" % e
+        return 2, "", "kept-word: rules file problem - fix it before acting:\n%s" % e
     tool = data.get("tool_name", "")
     tool_input = data.get("tool_input", {}) or {}
     for m, params in _matches(settings, tool, tool_input):
@@ -86,7 +86,7 @@ def _matches(settings: Dict[str, Any], tool: str,
 
 
 def match(store: Store, tool: str, tool_input: Dict[str, Any]) -> List[Tuple[Dict[str, Any], Dict[str, str]]]:
-    """Public helper for `gates hook-test`: raises RulesError if the rules file is broken."""
+    """Public helper for `kept-word hook-test`: raises RulesError if the rules file is broken."""
     return _matches(gate.load(store)[0], tool, tool_input)
 
 
@@ -119,14 +119,14 @@ def _user_texts(transcript_path: str) -> List[str]:
 def stop(store: Store, data: Dict[str, Any]) -> Out:
     settings = _settings(store)
     if store.read_state().get("pending_reconcile"):
-        return 2, "", ("agent-gates: a snapshot taken before compaction is not reconciled. "
-                       "Read .gates/snapshots/latest.md, check it against the current state, then run: "
-                       "gates reconcile --note \"what you checked\"")
+        return 2, "", ("kept-word: a snapshot taken before compaction is not reconciled. "
+                       "Read .keptword/snapshots/latest.md, check it against the current state, then run: "
+                       "kept-word reconcile --note \"what you checked\"")
     if settings.get("stop_requires_logged_instruction"):
         texts = _user_texts(data.get("transcript_path", ""))
         if texts and not memory.is_logged(store, texts[-1]):
-            return 2, "", ("agent-gates: the owner's last message is not in the instruction log. "
-                           "Record it word for word: gates log-instruction \"<exact text>\"")
+            return 2, "", ("kept-word: the owner's last message is not in the instruction log. "
+                           "Record it word for word: kept-word log-instruction \"<exact text>\"")
     return 0, "", ""
 
 
@@ -139,16 +139,16 @@ def user_prompt(store: Store, data: Dict[str, Any]) -> Out:
 
 def pre_compact(store: Store, data: Dict[str, Any]) -> Out:
     path = memory.snapshot(store, _settings(store), reason="pre-compact (%s)" % data.get("trigger", "?"))
-    return 0, "", "agent-gates: snapshot saved to %s" % path
+    return 0, "", "kept-word: snapshot saved to %s" % path
 
 
 def session_start(store: Store, data: Dict[str, Any]) -> Out:
     out = []
     state = store.read_state()
     if state.get("pending_reconcile"):
-        out.append("agent-gates: CONTEXT WAS COMPACTED (or a snapshot is waiting). "
+        out.append("kept-word: CONTEXT WAS COMPACTED (or a snapshot is waiting). "
                    "Before any other work, read the snapshot below, verify it, then run "
-                   "`gates reconcile --note \"...\"`. All gates stay closed until then.\n")
+                   "`kept-word reconcile --note \"...\"`. All gates stay closed until then.\n")
         try:
             with io.open(store.path("snapshots", "latest.md"), encoding="utf-8") as fh:
                 out.append(fh.read())
@@ -156,10 +156,10 @@ def session_start(store: Store, data: Dict[str, Any]) -> Out:
             out.append("(snapshot file not found: %s)" % state.get("snapshot"))
     ob = blocks.list_blocks(store)
     if ob:
-        out.append("agent-gates: %d stop(s) wait for review (gates blocks list)." % len(ob))
+        out.append("kept-word: %d stop(s) wait for review (kept-word blocks list)." % len(ob))
     last = memory.last_instructions(store, 3)
     if last:
-        out.append("agent-gates: owner's latest instructions (verbatim):")
+        out.append("kept-word: owner's latest instructions (verbatim):")
         out.extend("- %s %s: %s" % (r["id"], r["ts"], r["text"]) for r in last)
     return 0, "\n".join(out), ""
 

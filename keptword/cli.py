@@ -1,8 +1,8 @@
-"""Command line: `gates <command>` (or `python -m agent_gates <command>`).
+"""Command line: `kept-word <command>` (or `python -m keptword <command>`).
 
 Exit codes: 0 = pass, 2 = blocked, 1 = configuration or runtime error.
 argparse usage errors exit with 2 as well, but print "usage:" on stderr and
-write nothing to .gates/ - see docs/SPEC.md, "Exit codes".
+write nothing to .keptword/ - see docs/SPEC.md, "Exit codes".
 """
 from __future__ import annotations
 
@@ -71,7 +71,7 @@ def _print_report(rep: Dict, dry_run: bool = False) -> None:
     if rep["blocked"] and dry_run:
         print("RESULT: BLOCKED - do not proceed. (dry run: nothing was recorded)")
     elif rep["blocked"]:
-        print("RESULT: BLOCKED - do not proceed. The stop is queued for review (gates blocks list).")
+        print("RESULT: BLOCKED - do not proceed. The stop is queued for review (kept-word blocks list).")
     elif rep.get("overridden"):
         print("RESULT: OVERRIDDEN - allowed once; the override is queued for review.")
     else:
@@ -79,16 +79,16 @@ def _print_report(rep: Dict, dry_run: bool = False) -> None:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(prog="gates", description="Rules as gates before an AI agent acts.")
-    p.add_argument("--root", help="project root (default: $GATES_ROOT, $CLAUDE_PROJECT_DIR or cwd)")
-    p.add_argument("--version", action="version", version="agent-gates " + __version__)
+    p = argparse.ArgumentParser(prog="kept-word", description="Rules as kept-word before an AI agent acts.")
+    p.add_argument("--root", help="project root (default: $KEPTWORD_ROOT, $CLAUDE_PROJECT_DIR or cwd)")
+    p.add_argument("--version", action="version", version="kept-word " + __version__)
     sub = p.add_subparsers(dest="cmd", required=True)
 
-    sub.add_parser("init", help="create .gates/rules.json with a starter rule")
+    sub.add_parser("init", help="create .keptword/rules.json with a starter rule")
     v = sub.add_parser("validate", help="check the rules file against the schema")
     v.add_argument("--strict", action="store_true", help="treat warnings (e.g. <YOUR_...> left) as errors")
     v.add_argument("--json", action="store_true")
-    v.add_argument("--file", help="validate this file instead of .gates/rules.*")
+    v.add_argument("--file", help="validate this file instead of .keptword/rules.*")
     sub.add_parser("schema", help="print the JSON Schema of the rules file")
     sub.add_parser("doctor", help="check the whole setup and say what to fix")
     ht = sub.add_parser("hook-test", help="show which gate a tool call would trigger (records nothing)")
@@ -149,13 +149,13 @@ def main(argv: Optional[List[str]] = None, stdin: Optional[io.TextIOBase] = None
     try:
         return _dispatch(args, store, stdin or sys.stdin)
     except RulesError as e:
-        print("agent-gates: %s" % e, file=sys.stderr)
+        print("kept-word: %s" % e, file=sys.stderr)
         return 1
     except (ValueError, KeyError) as e:
-        print("agent-gates: %s" % (e.args[0] if e.args else e), file=sys.stderr)
+        print("kept-word: %s" % (e.args[0] if e.args else e), file=sys.stderr)
         return 1
     except Exception as e:  # an unexpected error must never look like "go ahead"
-        print("agent-gates: internal error %s: %s" % (type(e).__name__, e), file=sys.stderr)
+        print("kept-word: internal error %s: %s" % (type(e).__name__, e), file=sys.stderr)
         # Claude Code treats exit 1 of a PreToolUse hook as "continue"; 2 blocks the call.
         return 2 if args.cmd == "hook" and args.event == "pre-tool-use" else 1
 
@@ -175,7 +175,7 @@ def _dispatch(args: argparse.Namespace, store: Store, stdin) -> int:
     if args.cmd == "validate":
         path = args.file or store.rules_path()
         if not path:
-            print("no rules file in %s (run: gates init)" % store.dir, file=sys.stderr)
+            print("no rules file in %s (run: kept-word init)" % store.dir, file=sys.stderr)
             return 1
         data = load_file(path)
         problems, warns = validate(data), warnings(data)
@@ -275,7 +275,7 @@ def _dispatch(args: argparse.Namespace, store: Store, stdin) -> int:
     if args.cmd == "status":
         st = store.read_state()
         print("root:      %s" % store.root)
-        print("rules:     %s" % (store.rules_path() or "none (run: gates init)"))
+        print("rules:     %s" % (store.rules_path() or "none (run: kept-word init)"))
         print("snapshot:  %s" % ("WAITING FOR RECONCILE: " + str(st.get("snapshot"))
                                  if st.get("pending_reconcile") else "nothing pending"))
         ob = blocks.list_blocks(store)
@@ -315,7 +315,7 @@ def _dispatch(args: argparse.Namespace, store: Store, stdin) -> int:
             data = None
         if not isinstance(data, dict):
             if args.event == "pre-tool-use" and store.rules_path():
-                print("agent-gates: the hook input is not a JSON object, so the tool call cannot be "
+                print("kept-word: the hook input is not a JSON object, so the tool call cannot be "
                       "checked - blocked", file=sys.stderr)
                 return 2
             data = {}

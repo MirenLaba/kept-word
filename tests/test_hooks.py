@@ -38,7 +38,7 @@ class HooksTest(GateCase):
     def test_pre_tool_use_without_rules_passes_but_broken_rules_block(self):
         call = {"tool_name": "Bash", "tool_input": {"command": "anything"}}
         self.assertEqual(self.hook("pre-tool-use", call)[0], 0)
-        self.write(".gates/rules.json", "{ not json")
+        self.write(".keptword/rules.json", "{ not json")
         self.assertEqual(self.hook("pre-tool-use", call)[0], 2)
 
     def test_precompact_then_session_start_then_stop(self):

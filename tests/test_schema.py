@@ -3,8 +3,8 @@ import json
 import os
 import unittest
 
-from agent_gates import rules as R
-from agent_gates import schema as S
+from keptword import rules as R
+from keptword import schema as S
 from tests.helpers import GateCase, rule
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -14,7 +14,7 @@ PUBLIC_SCHEMA = os.path.join(REPO, "schema", "rules.schema.json")
 class SchemaFileTest(unittest.TestCase):
     def test_public_and_packaged_schema_are_identical(self):
         self.assertTrue(filecmp.cmp(PUBLIC_SCHEMA, S.SCHEMA_FILE, shallow=False),
-                        "schema/rules.schema.json and agent_gates/rules.schema.json differ")
+                        "schema/rules.schema.json and keptword/rules.schema.json differ")
 
     def test_schema_uses_only_supported_keywords(self):
         self.assertEqual(S.unsupported_keywords(S.load_schema()), [])
@@ -101,10 +101,10 @@ class WarningsTest(unittest.TestCase):
 
 class FormatVersionTest(GateCase):
     def test_newer_format_is_refused_with_clear_message(self):
-        self.write(".gates/rules.json", json.dumps({"format": 9, "rules": []}))
+        self.write(".keptword/rules.json", json.dumps({"format": 9, "rules": []}))
         code, _, err = self.run_cli("before", "act")
         self.assertEqual(code, 1)
-        self.assertIn("upgrade agent-gates", err)
+        self.assertIn("upgrade KeptWord", err)
 
 
 if __name__ == "__main__":

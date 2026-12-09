@@ -2,13 +2,13 @@ import os
 import time
 import unittest
 
-from agent_gates import checks
+from keptword import checks
 from tests.helpers import GateCase, PY
 
 
 class ChecksTest(GateCase):
     def ctx(self, **params):
-        return {"root": self.root, "rules_dir": os.path.join(self.root, ".gates"),
+        return {"root": self.root, "rules_dir": os.path.join(self.root, ".keptword"),
                 "action": "act", "params": params}
 
     def test_file_exists_and_negate(self):
@@ -63,7 +63,7 @@ class ChecksTest(GateCase):
         self.assertTrue(checks.run(dict(chk, missing_ok=True), self.ctx())[0])
 
     def test_python_check(self):
-        self.write(".gates/checks/c.py",
+        self.write(".keptword/checks/c.py",
                    "def good(ctx):\n    return True, 'ok ' + ctx['action']\n"
                    "def bad(ctx):\n    return False\n"
                    "def boom(ctx):\n    raise RuntimeError('x')\n")

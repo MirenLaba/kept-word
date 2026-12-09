@@ -176,7 +176,7 @@ class NewCommandsTest(GateCase):
     def test_schema_command_prints_json(self):
         code, out, _ = self.run_cli("schema")
         self.assertEqual(code, 0)
-        self.assertEqual(json.loads(out)["title"], "agent-gates rules file")
+        self.assertEqual(json.loads(out)["title"], "KeptWord rules file")
 
     def test_dry_run_writes_nothing(self):
         self.rules([rule(check={"type": "file_exists", "path": "x"})])
@@ -199,10 +199,10 @@ class NewCommandsTest(GateCase):
     def test_doctor(self):
         code, out, _ = self.run_cli("doctor")
         self.assertEqual(code, 1)
-        self.assertIn("gates init", out)
+        self.assertIn("kept-word init", out)
         self.rules([rule(check={"type": "file_exists", "path": "x"})])
         self.write(".claude/settings.json", json.dumps({"hooks": {"PreToolUse": [
-            {"matcher": "Bash", "hooks": [{"type": "command", "command": "gates hook pre-tool-use"}]}]}}))
+            {"matcher": "Bash", "hooks": [{"type": "command", "command": "kept-word hook pre-tool-use"}]}]}}))
         code, out, _ = self.run_cli("doctor")
         self.assertEqual(code, 0)
         self.assertIn("hook_map is empty", out)

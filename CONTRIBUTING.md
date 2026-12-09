@@ -30,7 +30,7 @@ python -m unittest discover -s tests -t .
 - Add or update tests for every behaviour change.
 - Behaviour is specified in `docs/SPEC.md` and the rules structure in
   `schema/rules.schema.json`; change them together with the code. The schema
-  has a copy inside the package (`agent_gates/rules.schema.json`) - a test
+  has a copy inside the package (`keptword/rules.schema.json`) - a test
   fails if the two differ.
 - New ways to fail must fail closed; add a case to `tests/test_fail_closed.py`.
 - Keep functions small and the CLI output readable for non-programmers.

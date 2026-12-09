@@ -13,7 +13,7 @@ vulnerability reporting, if enabled). Include:
 
 - what the problem is and how it can be used;
 - steps to reproduce (a minimal rules file and command);
-- the version of agent-gates and Python, and your operating system.
+- the version of KeptWord and Python, and your operating system.
 
 We review reports weekly and aim to answer within 7 days. We will tell you
 whether we accept the report and when a fix is expected, and credit you if you
@@ -23,7 +23,7 @@ wish.
 
 - A gate that passes when it should block (fail-open behaviour).
 - Overrides or stops that do not reach the review queue.
-- Unsafe handling of files in `.gates/`.
+- Unsafe handling of files in `.keptword/`.
 
 ## What is out of scope
 

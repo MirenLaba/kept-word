@@ -1,6 +1,6 @@
 # Example: sending a mailing
 
-A neutral example of gates before an email campaign is sent. Replace every
+A neutral example of kept-word before an email campaign is sent. Replace every
 `<YOUR_...>` placeholder with your own paths, commands and reasons.
 
 What each rule protects against:
@@ -19,10 +19,10 @@ stop with `--override`. Use this for actions that cannot be undone.
 Run it:
 
 ```bash
-cp -r examples/send-mailing/.gates  <YOUR_PROJECT>/
+cp -r examples/send-mailing/.keptword  <YOUR_PROJECT>/
 cd <YOUR_PROJECT>
-gates validate
-gates before send-mailing --param campaign=<YOUR_CAMPAIGN_NAME>
+kept-word validate
+kept-word before send-mailing --param campaign=<YOUR_CAMPAIGN_NAME>
 ```
 
 `{campaign}` in a rule is filled from `--param campaign=...`. If you forget the

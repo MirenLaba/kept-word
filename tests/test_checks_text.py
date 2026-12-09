@@ -3,7 +3,7 @@ import os
 import unittest
 import zipfile
 
-from agent_gates import checks
+from keptword import checks
 from tests.helpers import GateCase
 
 
@@ -18,7 +18,7 @@ def make_docx(path, paragraphs):
 
 class TextChecksTest(GateCase):
     def ctx(self, **params):
-        return {"root": self.root, "rules_dir": os.path.join(self.root, ".gates"),
+        return {"root": self.root, "rules_dir": os.path.join(self.root, ".keptword"),
                 "action": "act", "params": params}
 
     def rx(self, **kw):

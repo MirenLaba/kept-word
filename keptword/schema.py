@@ -1,6 +1,6 @@
 """A small JSON Schema validator - just enough for ``rules.schema.json``.
 
-agent-gates has no required dependencies, so it cannot rely on the ``jsonschema``
+KeptWord has no required dependencies, so it cannot rely on the ``jsonschema``
 package. This module implements the subset of JSON Schema (draft 2020-12) that
 the rules schema uses, and refuses any keyword it does not implement - so the
 schema and the validator cannot silently drift apart.

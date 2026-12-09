@@ -1,13 +1,13 @@
-# AGENTS.md - instructions for an AI agent setting up agent-gates
+# AGENTS.md - instructions for an AI agent setting up KeptWord
 
 You are an AI agent (Claude Code, Codex, Cursor, Aider or similar) and a person
-asked you to install or configure agent-gates for them. This file tells you how
+asked you to install or configure KeptWord for them. This file tells you how
 to do it well. The person may not be a programmer: speak to them in plain
 words, ask about their work, never about JSON.
 
 Normative details (every field, exit code, log format, hook contract) are in
 [docs/SPEC.md](docs/SPEC.md). The machine-readable rules format is
-[schema/rules.schema.json](schema/rules.schema.json) (`gates schema` prints it).
+[schema/rules.schema.json](schema/rules.schema.json) (`kept-word schema` prints it).
 
 ## Ground rules for you
 
@@ -22,7 +22,7 @@ Normative details (every field, exit code, log format, hook contract) are in
    so many words.
 4. **No secrets in rules.** Rules and checks are files they may share. Point to
    a secret store; never paste tokens or passwords.
-5. **Fail closed is a feature.** Do not wrap `gates` calls so that errors are
+5. **Fail closed is a feature.** Do not wrap `kept-word` calls so that errors are
    ignored. Any non-zero exit means "do not proceed" (SPEC section 7).
 
 ## Step 1 - ask before you install (5 questions)
@@ -48,13 +48,13 @@ check) for their riskiest action, and come back after a week of work
 
 ```bash
 python --version                         # 3.9 or newer
-pip install -e <path-to-agent-gates>     # or: pip install <the published package>
+pip install -e <path-to-kept-word>     # or: pip install <the published package>
 cd <their project folder>
-gates init                               # creates .gates/rules.json with one starter rule
-gates doctor                             # says what is still missing
+kept-word init                               # creates .keptword/rules.json with one starter rule
+kept-word doctor                             # says what is still missing
 ```
 
-If `gates` is not on PATH, use `python -m agent_gates ...` everywhere,
+If `kept-word` is not on PATH, use `python -m keptword ...` everywhere,
 including in hook commands.
 
 ## Step 3 - turn each incident into a rule
@@ -93,18 +93,18 @@ Write the rule:
   `delete-files`). Use one action per thing that can be missing: e.g. a
   separate `send-attachment` per attached file, instead of a parameter that is
   sometimes absent (a missing parameter fails the check by design).
-- Put `python` checks in `.gates/checks/`, standard library only, with the
+- Put `python` checks in `.keptword/checks/`, standard library only, with the
   few values they may change (paths, limits) as CAPITALISED constants at the
   top - see [`examples/mass-mailing-no-code`](examples/mass-mailing-no-code).
 
-Then run `gates validate --strict` until it says OK.
+Then run `kept-word validate --strict` until it says OK.
 
 ## Step 4 - connect the gates to the actions
 
 **Best: in the code that performs the action** (works with any agent):
 
 ```bash
-gates before send-newsletter --param file=mailing/letter.html || exit 1
+kept-word before send-newsletter --param file=mailing/letter.html || exit 1
 python send_newsletter.py
 ```
 
@@ -117,26 +117,36 @@ tool calls to actions in `settings.hook_map`:
 "hook_map": [ { "tool": "Bash", "pattern": "send_newsletter", "action": "send-newsletter" } ]
 ```
 
+**Codex and agents that read `AGENTS.md`:** copy
+[`integrations/codex/AGENTS.snippet.md`](integrations/codex/AGENTS.snippet.md)
+into the project's `AGENTS.md` and run risky actions through the wrapper
+`integrations/codex/gated.sh <action> -- <command>` (Windows:
+`gated.ps1 <action> --run <command>`). See [integrations/codex](integrations/codex/README.md).
+
+**Permissions:** let routine work run without questions and keep risky actions
+behind gates - the recipe is in [docs/PERMISSIONS.md](docs/PERMISSIONS.md).
+Propose the permission changes to the person; do not apply them unasked.
+
 **Any agent: an instruction** in its system prompt or project notes:
 
-> Before any action listed in `.gates/rules.json`, run `gates before <action>`.
+> Before any action listed in `.keptword/rules.json`, run `kept-word before <action>`.
 > A non-zero exit means stop: do not proceed and do not work around it; tell me
-> what the gate said. Before you call a task done, run `gates check-finish`.
+> what the gate said. Before you call a task done, run `kept-word check-finish`.
 
 ## Step 5 - prove that it works (do not skip)
 
 For every rule, show one stop and one pass:
 
 ```bash
-gates before send-newsletter --dry-run          # with the problem present: BLOCKED, exit 2
+kept-word before send-newsletter --dry-run          # with the problem present: BLOCKED, exit 2
 # fix the problem (or use a copy of the data where it is fixed)
-gates before send-newsletter --dry-run          # PASS, exit 0
-gates hook-test --tool Bash --input '{"command": "python send_newsletter.py"}'   # hooks: mapped?
-gates doctor                                     # nothing to fix
+kept-word before send-newsletter --dry-run          # PASS, exit 0
+kept-word hook-test --tool Bash --input '{"command": "python send_newsletter.py"}'   # hooks: mapped?
+kept-word doctor                                     # nothing to fix
 ```
 
 `--dry-run` and `hook-test` write nothing, so testing does not fill the review
-queue. Run the test suite if you changed agent-gates itself:
+queue. Run the test suite if you changed KeptWord itself:
 `python -m unittest discover -s tests -t .`
 
 ## Step 6 - tell the person, in plain words
@@ -148,15 +158,15 @@ Report in this shape (their language):
 - what they will see when a gate stops something, and what to do;
 - how to add a rule after the next incident: "tell me what happened, I will
   add a rule with your reason";
-- once a week: `gates blocks list` - each stop is closed only with a note on
-  what was improved (`gates blocks close B-0001 --how "..."`).
+- once a week: `kept-word blocks list` - each stop is closed only with a note on
+  what was improved (`kept-word blocks close B-0001 --how "..."`).
 
 ## Keeping it healthy
 
 - After each incident: add or refine a rule; never delete one silently. If a
   rule is wrong, change it with the person and note why in `why` or an `x-`
   field.
-- Logs in `.gates/` (`journal.jsonl`, `blocks.jsonl`, `instructions.jsonl`,
+- Logs in `.keptword/` (`journal.jsonl`, `blocks.jsonl`, `instructions.jsonl`,
   `snapshots/`) may contain private text: keep them out of public repositories.
-- agent-gates sends nothing anywhere. If you add checks that use the network,
+- KeptWord sends nothing anywhere. If you add checks that use the network,
   tell the person.

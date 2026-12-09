@@ -7,13 +7,13 @@ import sys
 import tempfile
 import unittest
 
-from agent_gates import cli
-from agent_gates.store import Store
+from keptword import cli
+from keptword.store import Store
 
 
 class GateCase(unittest.TestCase):
     def setUp(self):
-        self.root = tempfile.mkdtemp(prefix="gates-test-")
+        self.root = tempfile.mkdtemp(prefix="keptword-test-")
         self.store = Store(self.root)
         self.store.ensure()
 
@@ -28,7 +28,7 @@ class GateCase(unittest.TestCase):
         return p
 
     def rules(self, rules, settings=None):
-        self.write(".gates/rules.json", json.dumps({"settings": settings or {}, "rules": rules}))
+        self.write(".keptword/rules.json", json.dumps({"settings": settings or {}, "rules": rules}))
 
     def run_cli(self, *args, stdin=""):
         out, err = io.StringIO(), io.StringIO()

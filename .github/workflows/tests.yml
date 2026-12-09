@@ -32,8 +32,9 @@ jobs:
       - name: Shipped examples are valid
         shell: bash
         run: |
-          for f in examples/*/.gates/rules.json; do gates validate --file "$f"; done
+          for f in examples/*/.keptword/rules.json; do kept-word validate --file "$f"; done
       - name: Command works after install
         run: |
-          gates --version
-          gates schema
+          kept-word --version
+          kw --version
+          kept-word schema

@@ -1,0 +1,49 @@
+{
+  "settings": {
+    "allow_override": false,
+    "stop_requires_logged_instruction": true,
+    "hook_map": [
+      { "tool": "Edit|Write|MultiEdit", "pattern": "<YOUR_PROD_CONFIG_REGEX, e.g. config/production/>", "action": "change-production-config" },
+      { "tool": "Bash", "pattern": "<YOUR_DEPLOY_COMMAND_REGEX, e.g. deploy\\.sh\\s+prod>", "action": "deploy-production" }
+    ],
+    "snapshot_include": ["<YOUR_RELEASE_NOTES, e.g. CHANGES.md>"],
+    "reconcile_checklist": [
+      "Confirm which configuration version is live right now.",
+      "Confirm whether a deploy was started before compaction and how it ended."
+    ]
+  },
+  "rules": [
+    {
+      "id": "PROD-01",
+      "severity": "stop",
+      "applies_to": ["change-production-config", "deploy-production"],
+      "check": { "type": "command_exit_zero", "command": "<YOUR_TEST_COMMAND, e.g. python -m unittest -q>", "timeout_seconds": 600 },
+      "why": "<YOUR_REASON, e.g. A config change with a typo took the service down for an hour.>",
+      "text": "All tests must pass before production configuration changes or a deploy."
+    },
+    {
+      "id": "PROD-02",
+      "severity": "stop",
+      "applies_to": ["deploy-production"],
+      "check": { "type": "file_exists", "path": "<YOUR_ROLLBACK_PLAN, e.g. releases/{version}/ROLLBACK.md>" },
+      "why": "<YOUR_REASON, e.g. A bad release stayed live because nobody knew how to roll it back.>",
+      "text": "Every release needs a written rollback plan."
+    },
+    {
+      "id": "PROD-03",
+      "severity": "stop",
+      "applies_to": ["change-production-config"],
+      "check": { "type": "regex_absent", "path": "<YOUR_PROD_CONFIG_FILES, e.g. config/production/*.yaml>", "pattern": "(?i)(password|secret|token)\\s*[:=]\\s*\\S+" },
+      "why": "<YOUR_REASON, e.g. A secret was committed in plain text inside a config file.>",
+      "text": "No secrets in configuration files - use the secret store."
+    },
+    {
+      "id": "PROD-04",
+      "severity": "stop",
+      "applies_to": ["finish"],
+      "check": { "type": "file_fresh", "path": "<YOUR_HEALTH_REPORT, e.g. reports/health_check.txt>", "max_age_hours": 1 },
+      "why": "<YOUR_REASON, e.g. A change was reported as done while the service was failing.>",
+      "text": "Before calling the work done, run the health check and keep its report."
+    }
+  ]
+}

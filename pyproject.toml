@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "agent-gates"
+version = "0.1.0"
+description = "Turn the rules you give an AI agent into gates it must pass before acting."
+readme = "README.md"
+license = { text = "Apache-2.0" }
+requires-python = ">=3.9"
+dependencies = []
+
+[project.optional-dependencies]
+yaml = ["PyYAML>=5.1"]
+
+[project.scripts]
+gates = "agent_gates.cli:main"
+
+[tool.setuptools]
+packages = ["agent_gates"]

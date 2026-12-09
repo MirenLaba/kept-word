@@ -1,0 +1,51 @@
+{
+  "settings": {
+    "allow_override": false,
+    "hook_map": [
+      { "tool": "Bash", "pattern": "<YOUR_SEND_COMMAND_REGEX, e.g. send_mailing\\.py>", "action": "send-mailing" }
+    ],
+    "snapshot_include": ["<YOUR_STATUS_FILE, e.g. notes/status.md>"],
+    "reconcile_checklist": ["Confirm how many messages were already sent today before sending more."]
+  },
+  "rules": [
+    {
+      "id": "MAIL-01",
+      "severity": "stop",
+      "applies_to": ["send-mailing"],
+      "check": { "type": "file_exists", "path": "<YOUR_APPROVAL_FLAG, e.g. mailing/approved/{campaign}.ok>" },
+      "why": "<YOUR_REASON, e.g. A draft campaign was once sent before the owner approved the text.>",
+      "text": "Send only a campaign whose text the owner approved. The approval flag must exist."
+    },
+    {
+      "id": "MAIL-02",
+      "severity": "stop",
+      "applies_to": ["send-mailing"],
+      "check": { "type": "file_fresh", "path": "<YOUR_RECIPIENT_LIST, e.g. mailing/recipients.csv>", "max_age_hours": 24 },
+      "why": "<YOUR_REASON, e.g. An outdated list included people who had unsubscribed.>",
+      "text": "The recipient list must be rebuilt within the last 24 hours."
+    },
+    {
+      "id": "MAIL-03",
+      "severity": "stop",
+      "applies_to": ["send-mailing"],
+      "check": { "type": "regex_absent", "path": "<YOUR_TEMPLATE, e.g. mailing/templates/{campaign}.html>", "pattern": "<YOUR_|TODO|\\{\\{\\s*\\w+\\s*\\}\\}" },
+      "why": "<YOUR_REASON, e.g. A message went out with an unfilled placeholder in the greeting.>",
+      "text": "The message template must not contain placeholders or TODO marks."
+    },
+    {
+      "id": "MAIL-04",
+      "severity": "stop",
+      "applies_to": ["send-mailing"],
+      "check": { "type": "command_exit_zero", "command": "<YOUR_LIMIT_CHECK_COMMAND, e.g. python tools/check_daily_limit.py>", "timeout_seconds": 30 },
+      "why": "<YOUR_REASON, e.g. The mail provider blocked the account after the daily limit was exceeded.>",
+      "text": "Do not send while the provider's daily limit or a block is in effect."
+    },
+    {
+      "id": "MAIL-05",
+      "severity": "info",
+      "applies_to": ["send-mailing"],
+      "why": "Reports were once written from our own log instead of the real outbox.",
+      "text": "After sending, count what actually left from the provider's 'Sent' folder, not from your own log."
+    }
+  ]
+}

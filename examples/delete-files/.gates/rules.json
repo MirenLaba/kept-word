@@ -1,0 +1,33 @@
+{
+  "settings": {
+    "allow_override": true,
+    "hook_map": [
+      { "tool": "Bash", "pattern": "(^|\\s)(rm|del|Remove-Item|rmdir)\\s", "action": "delete-files" }
+    ]
+  },
+  "rules": [
+    {
+      "id": "DEL-01",
+      "severity": "stop",
+      "applies_to": ["delete-*"],
+      "check": { "type": "file_fresh", "path": "<YOUR_BACKUP_MARKER, e.g. backup/last_backup.txt>", "max_age_hours": 24 },
+      "why": "<YOUR_REASON, e.g. Files were deleted on a day when the backup had silently failed.>",
+      "text": "Delete only if a backup was made within the last 24 hours."
+    },
+    {
+      "id": "DEL-02",
+      "severity": "stop",
+      "applies_to": ["delete-files"],
+      "check": { "type": "python", "callable": "checks/protected_paths.py:not_protected" },
+      "why": "<YOUR_REASON, e.g. A cleanup command removed the folder with source records.>",
+      "text": "Never delete inside protected folders (see checks/protected_paths.py)."
+    },
+    {
+      "id": "DEL-03",
+      "severity": "warn",
+      "applies_to": ["delete-*"],
+      "why": "Deleted items were impossible to restore because nobody had written down what was removed.",
+      "text": "Write the list of what you delete (full path and size) before deleting."
+    }
+  ]
+}

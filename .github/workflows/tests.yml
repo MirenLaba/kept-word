@@ -1,0 +1,39 @@
+name: tests
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Python ${{ matrix.python }} on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        python: ["3.9", "3.10", "3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install
+        run: python -m pip install -e .
+      - name: Unit tests (no optional dependencies)
+        run: python -m unittest discover -s tests -t . -v
+      - name: Unit tests with PyYAML
+        run: |
+          python -m pip install pyyaml
+          python -m unittest tests.test_rules -v
+      - name: Shipped examples are valid
+        shell: bash
+        run: |
+          for f in examples/*/.gates/rules.json; do gates validate --file "$f"; done
+      - name: Command works after install
+        run: |
+          gates --version
+          gates schema

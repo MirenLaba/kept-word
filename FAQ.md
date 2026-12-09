@@ -85,8 +85,57 @@ That is intentional: a broken gate must not look like an open one. Run
 Yes. `applies_to` is a list and accepts patterns such as `delete-*` or `*`.
 
 **19. Is this production-ready?**
-Version 0.1.0 is early. It is small and tested, but formats may change before
+Version 0.2.0 is early. It is small and tested, but formats may change before
 1.0. Read [SUPPORT.md](SUPPORT.md) for what support to expect.
 
 **20. Who made it and why?**
 See the Story section in the [README](README.md#story).
+
+**21. How is this different from agent-guardrails, AgentTrail Guard and similar tools?**
+Those tools put guardrails around AI *coding* agents: tests, git, secrets,
+risky shell commands. agent-gates is for operational work, often by people who
+do not program: messages to people, documents, data about people, files,
+publications. Its rules come from your own incidents (each with a `why`), a
+stop goes to a review queue instead of being retried, the owner's words are
+kept verbatim, and compaction is guarded. They can be used together. See
+[How this differs](README.md#how-this-differs-from-other-agent-guardrails).
+
+**22. What happens when agent-gates itself breaks?**
+It stops the action. A broken rules file, a missing parameter, an unreadable
+document, a crashing check or an internal error in the PreToolUse hook all
+block instead of letting the action through. The full list is in
+[SPEC section 11](docs/SPEC.md#11-behaviour-on-errors-fail-closed); each case
+is a test in `tests/test_fail_closed.py`.
+
+**23. Can I see your own rules?**
+No. Our rules are our incidents: they name our people, files, templates and
+prices, and many contain private data. They would also not fit your work - a
+rule about someone else's price formula only stops you for no reason. What we
+share is the method: every mistake becomes a gate with its reason, every stop
+improves the system. [docs/SETUP.md](docs/SETUP.md#what-we-do-not-publish-and-how-to-build-your-own)
+shows how to collect your own rules in one week of normal work.
+
+**24. Can I use this without your system or the AI Autonomy Standard?**
+Yes. agent-gates works on its own, with any agent. If you use the standard,
+agent-gates gives you evidence for its human-authorship and safety questions:
+a verbatim log of instructions, a journal of gates, a review queue of stops.
+
+## Why doesn't it work for me? (10 common causes)
+
+Start with `gates doctor`: it checks most of these and says what to fix.
+
+| # | Symptom | Cause | What to do |
+|---|---|---|---|
+| 1 | Everything passes, nothing is ever checked | Example placeholders `<YOUR_...>` are still in the rules, or every rule is a reminder or `warn` | `gates validate --strict`; give each important rule `severity: stop` and a real check |
+| 2 | The agent did the action and no gate ran | Nothing calls the gate: no hook, no wrapper, only an instruction the agent forgot | Call `gates before` from the script that performs the action, or enable hooks (Claude Code); check with `gates doctor` |
+| 3 | Hooks are on, but this command is not gated | The `hook_map` pattern does not match the real command (other script name, other path separator, other tool name) | `gates hook-test --tool Bash --input '{"command": "<the real command>"}'` and adjust `pattern` / `tool` |
+| 4 | "no rules file" although you created one | The hook runs in another folder than your project | Set `GATES_ROOT` (or `--root`); `gates status` prints the root it uses |
+| 5 | Hook fails with "command not found" | `gates` is not on the PATH of the agent's environment | Use `python -m agent_gates hook ...` with the full path to the Python you installed it into |
+| 6 | Every run blocks: "parameter {x} not given" | The rule uses `{x}` and the caller does not pass `--param x=...` | Pass the parameter, or use a separate action for inputs that are sometimes absent (e.g. one `send-attachment` per file) |
+| 7 | "not found" for a file that exists | Paths in checks are relative to the **project root**; `python` callables to the **rules folder** | Use paths from the project root, or absolute paths |
+| 8 | A text rule misses obvious mistakes or stops on markup | It searches raw HTML or a binary Word file, or the phrase is split across lines, or the case differs | `"extract": "html"` / `"docx"` / `"auto"`, `"scope": "text"`, `"flags": "i"` |
+| 9 | A rule never stops anything | Its check cannot fail (wrong path with `missing_ok`, inverted `negate`, regex that never matches) | Try it on a known bad example: `gates before <action> --dry-run` must say BLOCKED |
+| 10 | Suddenly everything is blocked | A snapshot was taken before compaction and waits for reconciliation, or the rules file became invalid | `gates status`; read `.gates/snapshots/latest.md` and run `gates reconcile --note "..."`, or `gates validate` |
+
+Also common on Windows: in JSON a backslash must be doubled (`"C:\\work\\file.txt"`),
+or simply use forward slashes (`C:/work/file.txt`).

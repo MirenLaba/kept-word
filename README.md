@@ -2,7 +2,17 @@
 
 **Turn the rules you give an AI agent into gates it must pass before acting.**
 
-[Українською](README.uk.md) · [FAQ](FAQ.md) · [Claude Code integration](integrations/claude-code/README.md) · [Examples](examples/)
+For people and teams who run real work with AI agents **without being
+programmers**: e-mail and newsletters, documents and contracts, people's data,
+files, publications. You write your rules in plain language, each one growing
+out of a mistake that really happened (its `why`). Before the agent acts, the
+computer checks the rule; a failed stop is not worked around - it goes to a
+review queue and the system is improved. The owner's instructions are kept
+word for word, so every "done" can be traced to who asked for what. It is a
+practical tool for the human authorship and control that the
+[AI Autonomy Standard](<STANDARD_URL>) measures.
+
+[Українською](README.uk.md) · **[Set up in 10 minutes](docs/SETUP.md)** · [For AI agents: AGENTS.md](AGENTS.md) · [Specification](docs/SPEC.md) · [FAQ](FAQ.md) · [Claude Code](integrations/claude-code/README.md) · [Examples](examples/)
 
 > Working name. The final name of the project is not decided yet.
 
@@ -49,6 +59,11 @@ logs, Markdown snapshots. Python 3.9+, no required dependencies (PyYAML only if
 you prefer YAML rules).
 
 ## Quick start (5 minutes)
+
+Not a programmer? Follow **[docs/SETUP.md](docs/SETUP.md)** instead: you
+describe three things that went wrong, your AI assistant does the rest by
+following [AGENTS.md](AGENTS.md). Or try the ready example
+[`examples/mass-mailing-no-code`](examples/mass-mailing-no-code) in 2 minutes.
 
 ```bash
 # 1. Install (from this folder)
@@ -99,13 +114,16 @@ RESULT: BLOCKED - do not proceed. The stop is queued for review (gates blocks li
 | `file_exists` | `path` (glob allowed) | the file exists |
 | `file_fresh` | `path`, `max_age_hours` | the newest matching file is younger than the limit |
 | `command_exit_zero` | `command` (string or list), `timeout_seconds` | the command exits with 0 |
-| `regex_absent` | `path`, `pattern`, `flags` (`"i"`), `missing_ok` | no line matches the pattern |
+| `regex_absent` | `path` or `value`; `pattern` (one or a list); `flags`; `scope` (`line`/`text`); `extract` (`raw`/`html`/`docx`/`auto`); `only_if`; `missing_ok` | no pattern matches the (visible) text |
 | `python` | `callable` (`file.py:function`, relative to `.gates/`) | the function returns `True` or `(True, "detail")` |
 | *(no check)* | | always - a reminder shown every time |
 
 Any check can add `"negate": true`. `{name}` in a check is filled from
-`--param name=value`; a missing parameter fails the check. A broken check fails
-closed.
+`--param name=value`; `{today}`, `{yesterday}`, `{now}` (with an optional
+format, `{today:%d.%m.%Y}`) are built in; a missing parameter fails the check.
+A broken check fails closed. The exact behaviour of every field is in
+[docs/SPEC.md](docs/SPEC.md); the structure is
+[schema/rules.schema.json](schema/rules.schema.json).
 
 Severities: `stop` blocks the action, `warn` is shown but does not block,
 `info` is shown as information.
@@ -114,8 +132,11 @@ Severities: `stop` blocks the action, `warn` is shown but does not block,
 
 | Command | Purpose |
 |---|---|
-| `gates init` / `gates validate` | create / check the rules file |
-| `gates before <action> [--param k=v] [--override REASON] [--json]` | run the gate |
+| `gates init` / `gates validate [--strict] [--json]` | create / check the rules file against the schema |
+| `gates doctor` | check the whole setup and say in plain words what to fix |
+| `gates before <action> [--param k=v] [--override REASON] [--json] [--dry-run]` | run the gate (`--dry-run` records nothing) |
+| `gates hook-test --tool T --input JSON` | show which gate an agent's tool call would trigger |
+| `gates schema` | print the JSON Schema of the rules file |
 | `gates check-finish --task T --evidence FILE --evidence-cmd CMD --instruction ID\|latest` | allow "done" only with evidence |
 | `gates log-instruction "<exact text>"` (or `-` for stdin) | record the owner's instruction word for word |
 | `gates instructions [--last N]` | show recorded instructions |
@@ -124,7 +145,8 @@ Severities: `stop` blocks the action, `warn` is shown but does not block,
 | `gates status` | what is open right now |
 | `gates hook <event>` | entry point for Claude Code hooks |
 
-Exit codes: `0` pass, `2` blocked, `1` usage or configuration error.
+Exit codes: `0` pass, `2` blocked, `1` configuration or internal error.
+**Treat every non-zero exit as "do not proceed".**
 
 ## Settings
 
@@ -150,9 +172,43 @@ Optional `"settings"` in the rules file:
 
 ## Examples
 
+- [`examples/mass-mailing-no-code`](examples/mass-mailing-no-code) - **runs as it is**, for non-programmers: before a newsletter, a fresh unsubscribe list, nobody unsubscribed among recipients, the provider's daily limit, no `[name]` left in the letter.
 - [`examples/send-mailing`](examples/send-mailing) - approval flag, fresh recipient list, no placeholders, provider limit.
 - [`examples/delete-files`](examples/delete-files) - fresh backup, protected folders (custom python check), queued overrides.
 - [`examples/production-config`](examples/production-config) - tests before change, rollback plan, no secrets, finish gate.
+
+## Fails closed
+
+When agent-gates cannot decide, the action does not happen: a broken rules
+file, a missing parameter, an unreadable document, a crashing check, a command
+that cannot start, unreadable hook input or an internal error in the
+PreToolUse hook - all of them stop the action instead of letting it through.
+The only open case is a project that has no rules file at all (it has not
+opted in). The full list is in [SPEC section 11](docs/SPEC.md#11-behaviour-on-errors-fail-closed)
+and every case is a test in [`tests/test_fail_closed.py`](tests/test_fail_closed.py).
+
+## How this differs from other agent guardrails
+
+There are good tools that put guardrails around AI **coding** agents - for
+example agent-guardrails, agent-guard, AgentTrail Guard, agentic-os, and
+commercial application-security platforms. As far as their public
+descriptions go, they focus on code: tests, git operations, secrets, risky
+shell commands. That is important work, and agent-gates can run next to them.
+
+agent-gates aims at a different job:
+
+| | Code-safety guardrails | agent-gates |
+|---|---|---|
+| Main users | developers | people and teams running operations with AI, often without programming |
+| What is protected | the codebase, the repository, credentials | actions with real-world effect: messages to people, documents, data about people, files, publications |
+| Where rules come from | security policies, best practice | the owner's own incidents, each with its `why` in plain words |
+| After a stop | fix and retry | the stop is queued; it is closed only by describing how the system was improved |
+| Owner's words | - | recorded word for word; "done" must link to an instruction and evidence |
+| Context compaction | - | snapshot before, gates closed until reconciled after |
+
+Use a code guardrail to keep your repository safe, and agent-gates to keep
+your operations and your authorship in your hands. Before relying on any of
+these tools, check how it behaves when its own configuration is broken.
 
 ## Story
 
@@ -178,7 +234,7 @@ done with AI: `<STANDARD_URL>`.
 
 ## Status
 
-Version 0.1.0 - early. The file formats may still change before 1.0. See
+Version 0.2.0 - early. The file formats may still change before 1.0. See
 [CHANGELOG.md](CHANGELOG.md).
 
 ## Contributing, support, security

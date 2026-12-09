@@ -24,11 +24,14 @@ import fnmatch
 import io
 import json
 import os
+import re
 from typing import Any, Dict, List, Tuple
+
+from . import schema
+from .checks import _PLACEHOLDER
 
 SEVERITIES = ("stop", "warn", "info")
 CHECK_TYPES = ("file_exists", "file_fresh", "command_exit_zero", "regex_absent", "python")
-REQUIRED = ("id", "severity", "applies_to", "why", "text")
 
 
 class RulesError(Exception):
@@ -55,58 +58,103 @@ def load_file(path: str) -> Dict[str, Any]:
     return data
 
 
+FORMAT_VERSION = 1
+
+
+def _label(rules: Any, path: str) -> str:
+    """Turn 'rules[3].check.path' into 'rule MAIL-01: check.path' for people."""
+    m = re.match(r"rules\[(\d+)\](?:\.(.*))?$", path)
+    if not m:
+        return path
+    i = int(m.group(1))
+    rid = rules[i].get("id") if isinstance(rules, list) and isinstance(rules[i], dict) else None
+    head = "rule %s" % rid if isinstance(rid, str) and rid else "rule #%d" % (i + 1)
+    return head + (": " + m.group(2) if m.group(2) else "")
+
+
+def _regex_problem(rx: str) -> str:
+    """Compile a pattern the way checks will use it; {placeholders} are filled with a dummy value."""
+    try:
+        re.compile(_PLACEHOLDER.sub("x", rx))
+    except re.error as e:
+        return "not a valid regular expression (%s): %s" % (e, rx)
+    return ""
+
+
 def validate(data: Dict[str, Any]) -> List[str]:
-    """Return a list of problems; an empty list means the file is usable."""
-    problems = []
+    """Return a list of problems; an empty list means the file is usable.
+
+    Two layers: the JSON Schema (schema/rules.schema.json) for structure, then
+    checks a schema cannot express - duplicate ids, regular expressions that do
+    not compile, an unsupported format version.
+    """
+    if not isinstance(data, dict):
+        return ["top level must be an object with a 'rules' list"]
     rules = data.get("rules")
+    problems = []
+    for err in schema.rules_validator().errors(data):
+        path, _, msg = err.partition(": ")
+        problems.append("%s: %s" % (_label(rules, path), msg) if path != "(top level)" else err)
     if not isinstance(rules, list):
-        return ["'rules' must be a list"]
+        return problems or ["'rules' must be a list"]
     seen = set()
     for i, r in enumerate(rules):
-        where = "rule #%d" % (i + 1)
         if not isinstance(r, dict):
-            problems.append("%s: must be an object" % where)
             continue
+        where = _label(rules, "rules[%d]" % i)
         rid = r.get("id")
-        if rid:
-            where = "rule %s" % rid
-        for key in REQUIRED:
-            if r.get(key) in (None, "", []):
-                problems.append("%s: missing '%s'" % (where, key))
         if rid in seen:
             problems.append("%s: duplicate id" % where)
         seen.add(rid)
-        if r.get("severity") not in SEVERITIES:
-            problems.append("%s: severity must be one of %s" % (where, ", ".join(SEVERITIES)))
-        at = r.get("applies_to")
-        if at is not None and not (isinstance(at, list) and all(isinstance(a, str) for a in at)):
-            problems.append("%s: 'applies_to' must be a list of action names" % where)
         chk = r.get("check")
-        if chk is not None:
-            if not isinstance(chk, dict) or chk.get("type") not in CHECK_TYPES:
-                problems.append("%s: check.type must be one of %s" % (where, ", ".join(CHECK_TYPES)))
-            else:
-                problems.extend("%s: %s" % (where, p) for p in _check_fields(chk))
-    hm = data.get("settings", {}).get("hook_map", [])
+        if isinstance(chk, dict) and chk.get("type") == "regex_absent":
+            pats = chk.get("pattern")
+            for rx in (pats if isinstance(pats, list) else [pats]) + [chk.get("only_if")]:
+                if isinstance(rx, str):
+                    bad = _regex_problem(rx)
+                    if bad:
+                        problems.append("%s: check: %s" % (where, bad))
+    settings = data.get("settings")
+    hm = settings.get("hook_map", []) if isinstance(settings, dict) else []
     for j, m in enumerate(hm if isinstance(hm, list) else []):
-        if not isinstance(m, dict) or not m.get("action") or not m.get("tool"):
-            problems.append("settings.hook_map #%d: needs 'tool' and 'action'" % (j + 1))
+        if isinstance(m, dict):
+            for key in ("tool", "pattern"):
+                if isinstance(m.get(key), str):
+                    bad = _regex_problem(m[key])
+                    if bad:
+                        problems.append("settings.hook_map[%d].%s: %s" % (j, key, bad))
     return problems
 
 
-def _check_fields(chk: Dict[str, Any]) -> List[str]:
-    need = {
-        "file_exists": ("path",),
-        "file_fresh": ("path", "max_age_hours"),
-        "command_exit_zero": ("command",),
-        "regex_absent": ("path", "pattern"),
-        "python": ("callable",),
-    }[chk["type"]]
-    return ["check.%s is required for %s" % (k, chk["type"]) for k in need if chk.get(k) in (None, "")]
+PLACEHOLDER_MARK = re.compile(r"<YOUR_[A-Z0-9_]+")
+
+
+def warnings(data: Dict[str, Any]) -> List[str]:
+    """Things that are valid but almost certainly not what the owner wants yet."""
+    out = []
+    text = json.dumps(data, ensure_ascii=False)
+    marks = sorted(set(PLACEHOLDER_MARK.findall(text)))
+    if marks:
+        out.append("the rules still contain example placeholders (%s) - replace them with your own "
+                   "paths, commands and reasons" % ", ".join(m + ">" for m in marks))
+    rules = data.get("rules") if isinstance(data.get("rules"), list) else []
+    if rules and not any(isinstance(r, dict) and r.get("severity") == "stop" and r.get("check")
+                         for r in rules):
+        out.append("no rule is a 'stop' with a check - nothing can actually block an action")
+    settings = data.get("settings") if isinstance(data.get("settings"), dict) else {}
+    actions = {m.get("action") for m in settings.get("hook_map", []) or [] if isinstance(m, dict)}
+    for a in sorted(x for x in actions if x):
+        if not any(isinstance(r, dict) and applies(r, a) for r in rules):
+            out.append("hook_map sends tool calls to action '%s', but no rule applies to it" % a)
+    return out
 
 
 def load(path: str) -> Tuple[Dict[str, Any], List[Dict[str, Any]]]:
     data = load_file(path)
+    fmt = data.get("format", FORMAT_VERSION) if isinstance(data, dict) else FORMAT_VERSION
+    if isinstance(fmt, int) and not isinstance(fmt, bool) and fmt > FORMAT_VERSION:
+        raise RulesError("%s uses rules format %d, but this agent-gates understands format %d - "
+                         "upgrade agent-gates" % (path, fmt, FORMAT_VERSION))
     problems = validate(data)
     if problems:
         raise RulesError("rules file %s has problems:\n  - %s" % (path, "\n  - ".join(problems)))

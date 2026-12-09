@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "agent-gates"
-version = "0.1.0"
+version = "0.2.0"
 description = "Turn the rules you give an AI agent into gates it must pass before acting."
 readme = "README.md"
 license = { text = "Apache-2.0" }
@@ -19,3 +19,6 @@ gates = "agent_gates.cli:main"
 
 [tool.setuptools]
 packages = ["agent_gates"]
+
+[tool.setuptools.package-data]
+agent_gates = ["rules.schema.json"]

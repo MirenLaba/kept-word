@@ -1,0 +1,149 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "agent-gates rules file",
+  "description": "The rules file .gates/rules.json (format 1). See docs/SPEC.md for the meaning of every field.",
+  "type": "object",
+  "required": ["rules"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string", "description": "Optional link to this schema, for editors." },
+    "format": { "type": "integer", "enum": [1], "description": "Version of the rules format. Omit it or use 1." },
+    "settings": { "$ref": "#/$defs/settings" },
+    "rules": { "type": "array", "items": { "$ref": "#/$defs/rule" } }
+  },
+  "$defs": {
+    "nonEmpty": { "type": "string", "minLength": 1 },
+    "stringList": { "type": "array", "items": { "$ref": "#/$defs/nonEmpty" } },
+    "settings": {
+      "type": "object",
+      "additionalProperties": false,
+      "patternProperties": { "^x-": {} },
+      "properties": {
+        "allow_override": { "type": "boolean" },
+        "stop_requires_logged_instruction": { "type": "boolean" },
+        "hook_map": { "type": "array", "items": { "$ref": "#/$defs/hookMapEntry" } },
+        "snapshot_include": { "$ref": "#/$defs/stringList" },
+        "reconcile_checklist": { "$ref": "#/$defs/stringList" },
+        "snapshot_instructions": { "type": "integer", "minimum": 0 },
+        "snapshot_journal": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "hookMapEntry": {
+      "type": "object",
+      "required": ["tool", "action"],
+      "additionalProperties": false,
+      "patternProperties": { "^x-": {} },
+      "properties": {
+        "tool": { "$ref": "#/$defs/nonEmpty", "description": "Regular expression matched against the whole tool name." },
+        "action": { "$ref": "#/$defs/nonEmpty" },
+        "pattern": { "type": "string", "description": "Regular expression searched in the subject of the call." },
+        "field": { "$ref": "#/$defs/nonEmpty", "description": "Name of the tool input field to use as the subject." }
+      }
+    },
+    "rule": {
+      "type": "object",
+      "required": ["id", "severity", "applies_to", "why", "text"],
+      "additionalProperties": false,
+      "patternProperties": { "^x-": {} },
+      "properties": {
+        "id": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$" },
+        "severity": { "enum": ["stop", "warn", "info"] },
+        "applies_to": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/nonEmpty" } },
+        "check": { "$ref": "#/$defs/check" },
+        "why": { "$ref": "#/$defs/nonEmpty" },
+        "text": { "$ref": "#/$defs/nonEmpty" }
+      }
+    },
+    "check": {
+      "type": "object",
+      "required": ["type"],
+      "properties": {
+        "type": { "enum": ["file_exists", "file_fresh", "command_exit_zero", "regex_absent", "python"] }
+      },
+      "allOf": [
+        { "if": { "properties": { "type": { "const": "file_exists" } } }, "then": { "$ref": "#/$defs/check_file_exists" } },
+        { "if": { "properties": { "type": { "const": "file_fresh" } } }, "then": { "$ref": "#/$defs/check_file_fresh" } },
+        { "if": { "properties": { "type": { "const": "command_exit_zero" } } }, "then": { "$ref": "#/$defs/check_command_exit_zero" } },
+        { "if": { "properties": { "type": { "const": "regex_absent" } } }, "then": { "$ref": "#/$defs/check_regex_absent" } },
+        { "if": { "properties": { "type": { "const": "python" } } }, "then": { "$ref": "#/$defs/check_python" } }
+      ]
+    },
+    "check_file_exists": {
+      "type": "object",
+      "required": ["path"],
+      "additionalProperties": false,
+      "patternProperties": { "^x-": {} },
+      "properties": {
+        "type": {}, "negate": { "type": "boolean" },
+        "path": { "$ref": "#/$defs/nonEmpty" }
+      }
+    },
+    "check_file_fresh": {
+      "type": "object",
+      "required": ["path", "max_age_hours"],
+      "additionalProperties": false,
+      "patternProperties": { "^x-": {} },
+      "properties": {
+        "type": {}, "negate": { "type": "boolean" },
+        "path": { "$ref": "#/$defs/nonEmpty" },
+        "max_age_hours": { "type": "number", "exclusiveMinimum": 0 }
+      }
+    },
+    "check_command_exit_zero": {
+      "type": "object",
+      "required": ["command"],
+      "additionalProperties": false,
+      "patternProperties": { "^x-": {} },
+      "properties": {
+        "type": {}, "negate": { "type": "boolean" },
+        "command": {
+          "description": "command must be a non-empty string or a non-empty list of strings",
+          "anyOf": [
+            { "$ref": "#/$defs/nonEmpty" },
+            { "type": "array", "minItems": 1, "items": { "type": "string" } }
+          ]
+        },
+        "timeout_seconds": { "type": "number", "exclusiveMinimum": 0 },
+        "literal": { "type": "boolean" }
+      }
+    },
+    "check_regex_absent": {
+      "type": "object",
+      "required": ["pattern"],
+      "additionalProperties": false,
+      "patternProperties": { "^x-": {} },
+      "description": "regex_absent needs exactly one of 'path' or 'value'",
+      "oneOf": [
+        { "required": ["path"], "not": { "required": ["value"] } },
+        { "required": ["value"], "not": { "required": ["path"] } }
+      ],
+      "properties": {
+        "type": {}, "negate": { "type": "boolean" },
+        "path": { "$ref": "#/$defs/nonEmpty" },
+        "value": { "type": "string" },
+        "pattern": {
+          "description": "pattern must be a non-empty string or a non-empty list of strings",
+          "anyOf": [
+            { "$ref": "#/$defs/nonEmpty" },
+            { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/nonEmpty" } }
+          ]
+        },
+        "flags": { "type": "string", "pattern": "^i?$" },
+        "missing_ok": { "type": "boolean" },
+        "extract": { "enum": ["raw", "html", "docx", "auto"] },
+        "scope": { "enum": ["line", "text"] },
+        "only_if": { "$ref": "#/$defs/nonEmpty" }
+      }
+    },
+    "check_python": {
+      "type": "object",
+      "required": ["callable"],
+      "additionalProperties": false,
+      "patternProperties": { "^x-": {} },
+      "properties": {
+        "type": {}, "negate": { "type": "boolean" },
+        "callable": { "type": "string", "pattern": "^.+:[A-Za-z_][A-Za-z0-9_]*$" }
+      }
+    }
+  }
+}

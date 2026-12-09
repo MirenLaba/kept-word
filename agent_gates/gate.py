@@ -1,6 +1,7 @@
 """The gates themselves: `before <action>` and `check-finish`."""
 from __future__ import annotations
 
+import hashlib
 import os
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -66,8 +67,28 @@ def before(store: Store, action: str, params: Optional[Dict[str, str]] = None,
                     blocks.add(store, "gate", x["detail"], action, x["id"])
     store.journal("before", action=action, params=rep["params"],
                   result="BLOCKED" if rep["blocked"] else ("OVERRIDDEN" if rep["overridden"] else "PASS"),
-                  failed=[x["id"] for x in rep["results"] if not x["ok"]], override=override)
+                  failed=[x["id"] for x in rep["results"] if not x["ok"]], override=override,
+                  files=file_hashes(store, rep["params"]))
     return rep
+
+
+def file_hashes(store: Store, params: Dict[str, str]) -> Dict[str, str]:
+    """sha256 of every parameter that names an existing file: proof of WHICH version was checked."""
+    out = {}
+    for k, v in sorted(params.items()):
+        if not isinstance(v, str) or not v or len(v) > 1024:
+            continue
+        p = v if os.path.isabs(v) else os.path.join(store.root, v)
+        try:
+            if os.path.isfile(p):
+                h = hashlib.sha256()
+                with open(p, "rb") as fh:
+                    for chunk in iter(lambda: fh.read(1 << 16), b""):
+                        h.update(chunk)
+                out[k] = h.hexdigest()
+        except (OSError, ValueError):
+            continue
+    return out
 
 
 def check_finish(store: Store, task: str, evidence: List[str], evidence_cmds: List[str],

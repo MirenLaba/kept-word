@@ -1,6 +1,8 @@
 """Command line: `gates <command>` (or `python -m agent_gates <command>`).
 
-Exit codes: 0 = pass, 2 = blocked, 1 = usage or configuration error.
+Exit codes: 0 = pass, 2 = blocked, 1 = configuration or runtime error.
+argparse usage errors exit with 2 as well, but print "usage:" on stderr and
+write nothing to .gates/ - see docs/SPEC.md, "Exit codes".
 """
 from __future__ import annotations
 
@@ -11,8 +13,8 @@ import os
 import sys
 from typing import Dict, List, Optional
 
-from . import __version__, blocks, gate, hooks, memory
-from .rules import RulesError, load_file, validate
+from . import __version__, blocks, doctor, gate, hooks, memory, schema
+from .rules import RulesError, load_file, validate, warnings
 from .store import Store
 
 STARTER_RULES = {
@@ -54,7 +56,7 @@ def _params(items: List[str]) -> Dict[str, str]:
     return out
 
 
-def _print_report(rep: Dict) -> None:
+def _print_report(rep: Dict, dry_run: bool = False) -> None:
     print("gate: before %s" % rep["action"])
     for x in rep["results"]:
         mark = "ok  " if x["ok"] else {"stop": "STOP", "warn": "WARN", "info": "info"}[x["severity"]]
@@ -66,7 +68,9 @@ def _print_report(rep: Dict) -> None:
             print("         why:   %s" % x["why"])
     if not rep["results"]:
         print("  (no rules apply to this action)")
-    if rep["blocked"]:
+    if rep["blocked"] and dry_run:
+        print("RESULT: BLOCKED - do not proceed. (dry run: nothing was recorded)")
+    elif rep["blocked"]:
         print("RESULT: BLOCKED - do not proceed. The stop is queued for review (gates blocks list).")
     elif rep.get("overridden"):
         print("RESULT: OVERRIDDEN - allowed once; the override is queued for review.")
@@ -81,7 +85,15 @@ def build_parser() -> argparse.ArgumentParser:
     sub = p.add_subparsers(dest="cmd", required=True)
 
     sub.add_parser("init", help="create .gates/rules.json with a starter rule")
-    sub.add_parser("validate", help="check the rules file")
+    v = sub.add_parser("validate", help="check the rules file against the schema")
+    v.add_argument("--strict", action="store_true", help="treat warnings (e.g. <YOUR_...> left) as errors")
+    v.add_argument("--json", action="store_true")
+    v.add_argument("--file", help="validate this file instead of .gates/rules.*")
+    sub.add_parser("schema", help="print the JSON Schema of the rules file")
+    sub.add_parser("doctor", help="check the whole setup and say what to fix")
+    ht = sub.add_parser("hook-test", help="show which gate a tool call would trigger (records nothing)")
+    ht.add_argument("--tool", required=True, help="tool name, e.g. Bash or Write")
+    ht.add_argument("--input", default="{}", help="tool input as JSON, e.g. '{\"command\": \"rm -r x\"}'")
     sub.add_parser("status", help="show open stops, snapshot state, last instructions")
 
     b = sub.add_parser("before", help="run the gate before an action")
@@ -90,6 +102,8 @@ def build_parser() -> argparse.ArgumentParser:
     b.add_argument("--override", metavar="REASON",
                    help="pass a failed stop once; the override is queued for review")
     b.add_argument("--json", action="store_true")
+    b.add_argument("--dry-run", action="store_true",
+                   help="evaluate only: write nothing to the journal or the review queue")
 
     f = sub.add_parser("check-finish", help="allow 'done' only with evidence and a recorded instruction")
     f.add_argument("--task", required=True)
@@ -140,6 +154,10 @@ def main(argv: Optional[List[str]] = None, stdin: Optional[io.TextIOBase] = None
     except (ValueError, KeyError) as e:
         print("agent-gates: %s" % (e.args[0] if e.args else e), file=sys.stderr)
         return 1
+    except Exception as e:  # an unexpected error must never look like "go ahead"
+        print("agent-gates: internal error %s: %s" % (type(e).__name__, e), file=sys.stderr)
+        # Claude Code treats exit 1 of a PreToolUse hook as "continue"; 2 blocks the call.
+        return 2 if args.cmd == "hook" and args.event == "pre-tool-use" else 1
 
 
 def _dispatch(args: argparse.Namespace, store: Store, stdin) -> int:
@@ -155,23 +173,70 @@ def _dispatch(args: argparse.Namespace, store: Store, stdin) -> int:
         return 0
 
     if args.cmd == "validate":
-        path = store.rules_path()
+        path = args.file or store.rules_path()
         if not path:
             print("no rules file in %s (run: gates init)" % store.dir, file=sys.stderr)
             return 1
-        problems = validate(load_file(path))
+        data = load_file(path)
+        problems, warns = validate(data), warnings(data)
+        failed = bool(problems) or (args.strict and bool(warns))
+        if args.json:
+            print(json.dumps({"file": path, "ok": not failed, "problems": problems, "warnings": warns},
+                             ensure_ascii=False, indent=2))
+            return 1 if failed else 0
         for pr in problems:
             print("- " + pr)
-        print("OK: %s" % path if not problems else "%d problem(s)" % len(problems))
-        return 0 if not problems else 1
+        for w in warns:
+            print("! warning: " + w)
+        if not failed:
+            print("OK: %s%s" % (path, " (%d warning(s))" % len(warns) if warns else ""))
+        else:
+            print("%d problem(s), %d warning(s)%s" % (len(problems), len(warns),
+                                                     " - --strict counts warnings" if args.strict else ""))
+        return 1 if failed else 0
+
+    if args.cmd == "schema":
+        with io.open(schema.SCHEMA_FILE, encoding="utf-8") as fh:
+            print(fh.read().rstrip("\n"))
+        return 0
+
+    if args.cmd == "doctor":
+        rows = doctor.run(store)
+        for level, msg in rows:
+            print("[%s] %s" % (level, msg))
+        bad = sum(1 for level, _ in rows if level == "FAIL")
+        print("doctor: %s" % ("everything needed is in place" if not bad else "%d thing(s) to fix" % bad))
+        return 1 if bad else 0
+
+    if args.cmd == "hook-test":
+        try:
+            tool_input = json.loads(args.input)
+        except ValueError as e:
+            raise ValueError("--input is not valid JSON: %s" % e)
+        hits = hooks.match(store, args.tool, tool_input)
+        if not hits:
+            print("no hook_map entry matches tool %r with this input - the call would NOT be gated"
+                  % args.tool)
+            return 0
+        worst = 0
+        for m, params in hits:
+            rep = gate.evaluate(store, m["action"], params)
+            print("hook_map: tool /%s/ pattern /%s/ -> action '%s'" % (m["tool"], m.get("pattern", ""), m["action"]))
+            _print_report(rep, dry_run=True)
+            worst = max(worst, 2 if rep["blocked"] else 0)
+        return worst
 
     if args.cmd == "before":
-        rep = gate.before(store, args.action, _params(args.param), args.override)
+        if args.dry_run:
+            rep = gate.evaluate(store, args.action, _params(args.param))
+            rep["overridden"] = False
+        else:
+            rep = gate.before(store, args.action, _params(args.param), args.override)
         if args.json:
             rep = {k: v for k, v in rep.items() if k != "settings"}
             print(json.dumps(rep, ensure_ascii=False, indent=2))
         else:
-            _print_report(rep)
+            _print_report(rep, args.dry_run)
         return 2 if rep["blocked"] else 0
 
     if args.cmd == "check-finish":
@@ -247,6 +312,12 @@ def _dispatch(args: argparse.Namespace, store: Store, stdin) -> int:
         try:
             data = json.loads(raw) if raw.strip() else {}
         except ValueError:
+            data = None
+        if not isinstance(data, dict):
+            if args.event == "pre-tool-use" and store.rules_path():
+                print("agent-gates: the hook input is not a JSON object, so the tool call cannot be "
+                      "checked - blocked", file=sys.stderr)
+                return 2
             data = {}
         code, out, err = hooks.HOOKS[args.event](store, data)
         if out:

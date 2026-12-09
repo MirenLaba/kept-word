@@ -59,5 +59,24 @@ class YamlTest(GateCase):
         self.assertEqual(self.run_cli("before", "act")[0], 0)
 
 
+class NoCodeExampleTest(GateCase):
+    """The operational example must run as shipped: two stops, then a pass after the two fixes."""
+
+    def test_example_stops_then_passes(self):
+        import shutil
+        src = os.path.join(EXAMPLES, "mass-mailing-no-code")
+        shutil.rmtree(self.root)
+        shutil.copytree(src, self.root)
+        code, out, _ = self.run_cli("before", "send-newsletter", "--dry-run")
+        self.assertEqual(code, 2)
+        self.assertIn("NEWS-02", out)
+        self.assertIn("NEWS-04", out)
+        self.write("mailing/recipients.csv", "email\nanna@example.org\nchloe@example.net\n")
+        with open(os.path.join(self.root, "mailing", "letter.html"), encoding="utf-8") as fh:
+            letter = fh.read().replace("Dear [name],", "Dear friends,")
+        self.write("mailing/letter.html", letter)
+        self.assertEqual(self.run_cli("before", "send-newsletter")[0], 0)
+
+
 if __name__ == "__main__":
     unittest.main()

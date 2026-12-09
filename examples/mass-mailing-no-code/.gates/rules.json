@@ -1,0 +1,57 @@
+{
+  "format": 1,
+  "settings": {
+    "allow_override": false,
+    "hook_map": [
+      { "tool": "Bash", "pattern": "send_newsletter", "action": "send-newsletter" }
+    ],
+    "snapshot_include": ["mailing/sent_log.csv"],
+    "reconcile_checklist": [
+      "Open the 'Sent' folder of the mailbox and count what really left today - not from memory."
+    ]
+  },
+  "rules": [
+    {
+      "id": "NEWS-01",
+      "severity": "stop",
+      "applies_to": ["send-newsletter"],
+      "check": { "type": "file_fresh", "path": "mailing/unsubscribed.csv", "max_age_hours": 24 },
+      "why": "A newsletter once reached people who had asked to stop receiving it, because the unsubscribe list was a week old.",
+      "text": "Download a fresh unsubscribe list (not older than 24 hours) before sending."
+    },
+    {
+      "id": "NEWS-02",
+      "severity": "stop",
+      "applies_to": ["send-newsletter"],
+      "check": { "type": "python", "callable": "checks/mailing.py:nobody_unsubscribed" },
+      "why": "Writing to someone who unsubscribed breaks their trust and the law in many countries.",
+      "text": "No address from the unsubscribe list may stay in the recipient list."
+    },
+    {
+      "id": "NEWS-03",
+      "severity": "stop",
+      "applies_to": ["send-newsletter"],
+      "check": { "type": "python", "callable": "checks/mailing.py:within_daily_limit" },
+      "why": "The mail provider blocked the account for a day after more messages were sent than it allows.",
+      "text": "Today's messages already sent + this newsletter must stay within the daily limit (see checks/mailing.py)."
+    },
+    {
+      "id": "NEWS-04",
+      "severity": "stop",
+      "applies_to": ["send-newsletter"],
+      "check": {
+        "type": "regex_absent", "path": "mailing/letter.html", "extract": "html", "scope": "text",
+        "pattern": ["\\[(?:name|date|link)[^\\]]*\\]", "\\{\\{[^}]*\\}\\}", "(?i)\\bdraft\\b"]
+      },
+      "why": "A letter once went out with '[name]' in the greeting.",
+      "text": "The visible text of the letter has no unfilled fields and no 'draft' mark."
+    },
+    {
+      "id": "NEWS-05",
+      "severity": "info",
+      "applies_to": ["send-newsletter"],
+      "why": "Reports were once written from our own notes instead of the real mailbox.",
+      "text": "After sending, count what left from the mailbox's 'Sent' folder."
+    }
+  ]
+}

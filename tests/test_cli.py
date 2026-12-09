@@ -137,7 +137,8 @@ class SnapshotTest(GateCase):
         self.write("notes.md", "current status: draft\n")
         self.run_cli("log-instruction", "Keep the draft private.")
         self.assertEqual(self.run_cli("snapshot", "--reason", "test")[0], 0)
-        text = open(self.store.path("snapshots", "latest.md"), encoding="utf-8").read()
+        with open(self.store.path("snapshots", "latest.md"), encoding="utf-8") as fh:
+            text = fh.read()
         for expected in ("Keep the draft private.", "current status: draft", "Check the queue."):
             self.assertIn(expected, text)
         code, out, _ = self.run_cli("before", "act")
@@ -153,6 +154,58 @@ class SnapshotTest(GateCase):
         code, out, _ = self.run_cli("status")
         self.assertEqual(code, 0)
         self.assertIn("open stops: 0", out)
+
+
+
+class NewCommandsTest(GateCase):
+    def test_validate_json_and_strict(self):
+        self.rules([rule(check={"type": "file_exists", "path": "<YOUR_FLAG>"})])
+        code, out, _ = self.run_cli("validate", "--json")
+        self.assertEqual(code, 0)
+        rep = json.loads(out)
+        self.assertTrue(rep["ok"])
+        self.assertTrue(rep["warnings"])
+        self.assertEqual(self.run_cli("validate", "--strict")[0], 1)
+
+    def test_validate_reports_schema_problem(self):
+        self.rules([rule(check={"type": "file_fresh", "path": "x"})])
+        code, out, _ = self.run_cli("validate")
+        self.assertEqual(code, 1)
+        self.assertIn("rule R-01: check: missing required 'max_age_hours'", out)
+
+    def test_schema_command_prints_json(self):
+        code, out, _ = self.run_cli("schema")
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(out)["title"], "agent-gates rules file")
+
+    def test_dry_run_writes_nothing(self):
+        self.rules([rule(check={"type": "file_exists", "path": "x"})])
+        code, out, _ = self.run_cli("before", "act", "--dry-run")
+        self.assertEqual(code, 2)
+        self.assertEqual(self.store.read_jsonl("blocks.jsonl"), [])
+        self.assertEqual(self.store.read_jsonl("journal.jsonl"), [])
+
+    def test_hook_test(self):
+        self.rules([rule(applies=["send"], check={"type": "file_exists", "path": "ok"})],
+                   {"hook_map": [{"tool": "Bash", "pattern": r"send\.py", "action": "send"}]})
+        code, out, _ = self.run_cli("hook-test", "--tool", "Bash", "--input", '{"command": "python send.py"}')
+        self.assertEqual(code, 2)
+        self.assertIn("-> action 'send'", out)
+        code, out, _ = self.run_cli("hook-test", "--tool", "Bash", "--input", '{"command": "ls"}')
+        self.assertEqual(code, 0)
+        self.assertIn("would NOT be gated", out)
+        self.assertEqual(self.store.read_jsonl("blocks.jsonl"), [])
+
+    def test_doctor(self):
+        code, out, _ = self.run_cli("doctor")
+        self.assertEqual(code, 1)
+        self.assertIn("gates init", out)
+        self.rules([rule(check={"type": "file_exists", "path": "x"})])
+        self.write(".claude/settings.json", json.dumps({"hooks": {"PreToolUse": [
+            {"matcher": "Bash", "hooks": [{"type": "command", "command": "gates hook pre-tool-use"}]}]}}))
+        code, out, _ = self.run_cli("doctor")
+        self.assertEqual(code, 0)
+        self.assertIn("hook_map is empty", out)
 
 
 if __name__ == "__main__":

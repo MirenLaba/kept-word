@@ -62,6 +62,17 @@ def pre_tool_use(store: Store, data: Dict[str, Any]) -> Out:
         return 2, "", "agent-gates: rules file problem - fix it before acting:\n%s" % e
     tool = data.get("tool_name", "")
     tool_input = data.get("tool_input", {}) or {}
+    for m, params in _matches(settings, tool, tool_input):
+        rep = gate.before(store, m["action"], params)
+        if rep["blocked"]:
+            return 2, "", _format_block(rep)
+    return 0, "", ""
+
+
+def _matches(settings: Dict[str, Any], tool: str,
+             tool_input: Dict[str, Any]) -> List[Tuple[Dict[str, Any], Dict[str, str]]]:
+    """hook_map entries that match this tool call, each with the params its gate receives."""
+    out = []
     for m in settings.get("hook_map", []) or []:
         if not re.fullmatch(m["tool"], tool):
             continue
@@ -70,10 +81,13 @@ def pre_tool_use(store: Store, data: Dict[str, Any]) -> Out:
             continue
         params = {"subject": subject}
         params.update({k: str(v) for k, v in tool_input.items() if isinstance(v, (str, int, float))})
-        rep = gate.before(store, m["action"], params)
-        if rep["blocked"]:
-            return 2, "", _format_block(rep)
-    return 0, "", ""
+        out.append((m, params))
+    return out
+
+
+def match(store: Store, tool: str, tool_input: Dict[str, Any]) -> List[Tuple[Dict[str, Any], Dict[str, str]]]:
+    """Public helper for `gates hook-test`: raises RulesError if the rules file is broken."""
+    return _matches(gate.load(store)[0], tool, tool_input)
 
 
 def _user_texts(transcript_path: str) -> List[str]:

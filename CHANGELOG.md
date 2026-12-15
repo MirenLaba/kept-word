@@ -29,6 +29,9 @@ and the project uses [Semantic Versioning](https://semver.org/).
   `KEPTWORD="python -m keptword"`.
 - A damaged `state.json` keeps the gates closed; files are replaced atomically and
   written under a lock, so parallel runs lose nothing and ids stay unique.
+- A parameter value is never a path pattern: `--param campaign=*` no longer matches
+  any approval file.
+- HTML with many unclosed `<script>` tags is read in linear time.
 - Values that a shell would interpret are refused in string commands.
 - `timeout_seconds` also stops the processes a command has started.
 - Word documents: text after a text box in the same paragraph is inspected.

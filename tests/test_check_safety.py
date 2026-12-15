@@ -72,6 +72,35 @@ class ShellValueTest(CheckCase):
                                        command=[PY, "-c", "import sys; sys.exit(sys.argv[1] != 'a & b')", "{c}"])[0])
 
 
+class PathValueTest(CheckCase):
+    """Only the rule may use a path pattern; a value from the caller is always taken literally."""
+
+    def test_value_is_not_a_path_pattern(self):
+        self.write("ok/spring.ok", "fine")
+        for bad in ("*", "s*", "sprin?", "[s]pring", "**"):
+            for path in ("ok/{c}.ok", "o*/{c}.ok"):
+                for fields in ({"_type": "file_exists"}, {"_type": "file_fresh", "max_age_hours": 1},
+                               {"_type": "regex_absent", "pattern": "draft"}):
+                    self.assertFalse(self.run_check(_params={"c": bad}, path=path, **fields)[0], (bad, path, fields))
+
+    def test_pattern_in_the_rule_still_works_with_a_literal_value(self):
+        self.write("ok/2026/a[1].ok", "1")
+        for path in ("ok/**/{c}.ok", "{root}/ok/*/{c}.ok", "ok/2026/{c}.ok"):
+            self.assertTrue(self.run_check("file_exists", {"c": "a[1]"}, path=path)[0], path)
+
+
+class HtmlTest(CheckCase):
+    def test_unclosed_blocks_are_read_in_reasonable_time(self):
+        t = time.time()
+        text = checks.html_text("<script>" * 20000 + "DRAFT")
+        self.assertLess(time.time() - t, 5)
+        self.assertIn("DRAFT", text)
+
+    def test_closed_blocks_are_removed(self):
+        self.assertEqual(checks.html_text("a<SCRIPT x>no</script ><style>no</style>b<script>c<head>no</head>d"),
+                         "a b c d")
+
+
 class TimeoutTest(CheckCase):
     def test_shell_command_is_stopped_with_its_children(self):
         t = time.time()

@@ -51,8 +51,8 @@ def _date_value(name: str, fmt: Optional[str]) -> str:
     return day.strftime(fmt) if fmt else day.isoformat()
 
 
-def fill(value: Any, ctx: Dict[str, Any], guard: Optional[Callable[[str, str], None]] = None) -> Any:
-    """Replace placeholders; ``guard(name, value)`` may refuse a value that comes from the caller."""
+def fill(value: Any, ctx: Dict[str, Any], guard: Optional[Callable[[str, str], str]] = None) -> Any:
+    """Replace placeholders; ``guard(name, value)`` may change or refuse a value that comes from the caller."""
     if isinstance(value, str):
         given = ctx.get("params", {})
         params = dict(given)
@@ -63,7 +63,7 @@ def fill(value: Any, ctx: Dict[str, Any], guard: Optional[Callable[[str, str], N
             name, fmt = m.group(1), m.group(2)
             if name in params:
                 if guard and (name in given or name == "action"):
-                    guard(name, str(params[name]))
+                    return guard(name, str(params[name]))
                 return str(params[name])
             if name in DATE_NAMES:
                 return _date_value(name, fmt)
@@ -76,22 +76,25 @@ def fill(value: Any, ctx: Dict[str, Any], guard: Optional[Callable[[str, str], N
     return value
 
 
-def _paths(pattern: str, root: str) -> List[str]:
-    full = pattern if os.path.isabs(pattern) else os.path.join(root, pattern)
-    if any(c in pattern for c in "*?["):
-        return sorted(glob.glob(full, recursive=True))
-    return [full] if os.path.exists(full) else []
+def _paths(template: str, ctx: Dict[str, Any]) -> Tuple[str, List[str]]:
+    """The filled path and the files it matches. Only the rule's own ``*``, ``?``, ``[...]`` are a
+    pattern: a caller who passes ``*`` as a value must not match every file."""
+    path = fill(template, ctx)
+    if any(c in _PLACEHOLDER.sub("", template) for c in "*?["):
+        root = glob.escape(ctx["root"])
+        pattern = fill(template, dict(ctx, root=root), lambda name, value: glob.escape(value))
+        return path, sorted(glob.glob(os.path.join(root, pattern), recursive=True))
+    full = os.path.join(ctx["root"], path)
+    return path, [full] if os.path.exists(full) else []
 
 
 def file_exists(chk: Dict[str, Any], ctx: Dict[str, Any]) -> Result:
-    path = fill(chk["path"], ctx)
-    found = _paths(path, ctx["root"])
+    path, found = _paths(chk["path"], ctx)
     return (bool(found), "found: %s" % found[0] if found else "not found: %s" % path)
 
 
 def file_fresh(chk: Dict[str, Any], ctx: Dict[str, Any]) -> Result:
-    path = fill(chk["path"], ctx)
-    found = _paths(path, ctx["root"])
+    path, found = _paths(chk["path"], ctx)
     if not found:
         raise CannotDecide("not found: %s" % path)
     newest = max(found, key=os.path.getmtime)
@@ -107,10 +110,11 @@ def file_fresh(chk: Dict[str, Any], ctx: Dict[str, Any]) -> Result:
 _SHELL_SAFE = re.compile(r"[\w@+=:,./\\-]*" if os.name == "nt" else r"[\w@+=:,./-]*")
 
 
-def _shell_guard(name: str, value: str) -> None:
+def _shell_guard(name: str, value: str) -> str:
     if not _SHELL_SAFE.fullmatch(value):
         raise CannotDecide("the value of {%s} has spaces or signs that a shell would interpret - "
                            'write the command as a list: ["program", "{%s}"]' % (name, name))
+    return value
 
 
 def _kill_tree(proc: "subprocess.Popen[bytes]") -> None:
@@ -157,13 +161,30 @@ def command_exit_zero(chk: Dict[str, Any], ctx: Dict[str, Any]) -> Result:
 
 
 _TAG = re.compile(r"<[^>]+>")
-_SKIP_BLOCKS = re.compile(r"(?is)<(script|style|head)\b.*?</\1\s*>")
+_BLOCK_START = re.compile(r"(?i)<(script|style|head)\b")
+_BLOCK_END = {name: re.compile(r"(?i)</%s\s*>" % name) for name in ("script", "style", "head")}
 _BREAKS = re.compile(r"(?i)<\s*(br|/p|/div|/li|/tr|/h[1-6]|/table|p|div|li|tr)\b[^>]*>")
+
+
+def _drop_blocks(raw: str) -> str:
+    """Remove <script>, <style> and <head> with their content; an unclosed one stays and is inspected."""
+    out, kept, pos, unclosed = [], 0, 0, set()
+    while True:
+        m = _BLOCK_START.search(raw, pos)
+        if not m:
+            return "".join(out) + raw[kept:]
+        name, pos = m.group(1).lower(), m.end()
+        end = None if name in unclosed else _BLOCK_END[name].search(raw, pos)
+        if end:
+            out.append(raw[kept:m.start()] + " ")
+            kept = pos = end.end()
+        else:
+            unclosed.add(name)     # no closing tag ahead: do not search the rest again
 
 
 def html_text(raw: str) -> str:
     """Visible text of an HTML document: no tags, scripts or styles; entities decoded."""
-    t = _SKIP_BLOCKS.sub(" ", raw)
+    t = _drop_blocks(raw)
     t = _BREAKS.sub("\n", t)
     t = _TAG.sub(" ", t)
     t = htmlmod.unescape(t).replace("\xa0", " ")
@@ -252,8 +273,8 @@ def regex_absent(chk: Dict[str, Any], ctx: Dict[str, Any]) -> Result:
         if hit:
             return False, "value %r matches /%s/: %r" % (_snippet(text), hit[1], _snippet(hit[2]))
         return True, "pattern absent in the value"
-    path = fill(chk["path"], ctx)
-    files = [p for p in _paths(path, ctx["root"]) if os.path.isfile(p)]
+    path, found = _paths(chk["path"], ctx)
+    files = [p for p in found if os.path.isfile(p)]
     if not files:
         if chk.get("missing_ok"):
             return True, "no file matches %s (missing_ok)" % path

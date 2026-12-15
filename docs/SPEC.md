@@ -155,6 +155,9 @@ To match a literal `{word}` in a regular expression, write `\{word\}`.
 **A placeholder without a value fails the check** with
 `parameter {name} not given (use --param name=...)`. A gate never guesses.
 
+In a `path`, only the rule's own `*`, `?` and `[...]` form a pattern; the same signs
+inside a filled value are literal, so `--param campaign=*` does not match every file.
+
 `command_exit_zero` with `"literal": true` is not filled at all. When its
 `command` is a **string**, a value given by the caller (`--param`, tool input,
 the action name) may contain only letters, digits and `_ @ + = : , . / -` (on

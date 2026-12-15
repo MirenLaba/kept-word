@@ -20,6 +20,7 @@ from .store import Store
 
 Out = Tuple[int, str, str]
 
+COMMAND_TOOLS = ("Bash", "PowerShell")
 FILE_TOOLS = ("Edit", "Write", "MultiEdit", "NotebookEdit")
 
 
@@ -33,7 +34,7 @@ def _settings(store: Store) -> Dict[str, Any]:
 def _subject(tool: str, tool_input: Dict[str, Any], field: Optional[str]) -> str:
     if field:
         return str(tool_input.get(field, ""))
-    if tool == "Bash":
+    if tool in COMMAND_TOOLS:
         return str(tool_input.get("command", ""))
     if tool in FILE_TOOLS:
         return str(tool_input.get("file_path") or tool_input.get("notebook_path") or "")
@@ -77,7 +78,9 @@ def _matches(settings: Dict[str, Any], tool: str,
         if not re.fullmatch(m["tool"], tool):
             continue
         subject = _subject(tool, tool_input, m.get("field"))
-        if m.get("pattern") and not re.search(m["pattern"], subject):
+        # A pattern written with forward slashes must also see a Windows path.
+        if m.get("pattern") and not any(re.search(m["pattern"], s)
+                                        for s in (subject, subject.replace("\\", "/"))):
             continue
         params = {"subject": subject}
         params.update({k: str(v) for k, v in tool_input.items() if isinstance(v, (str, int, float))})

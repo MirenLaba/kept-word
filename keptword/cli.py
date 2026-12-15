@@ -19,7 +19,7 @@ from .store import Store
 
 STARTER_RULES = {
     "settings": {
-        "allow_override": True,
+        "allow_override": False,
         "stop_requires_logged_instruction": False,
         "hook_map": [],
         "snapshot_include": [],
@@ -39,9 +39,12 @@ STARTER_RULES = {
 
 
 def _utf8() -> None:
-    for s in (sys.stdout, sys.stderr):
+    """UTF-8 on all streams. Without this, Windows reads hook input in its legacy code page."""
+    for s, encoding, errors in ((sys.stdin, "utf-8-sig", "strict"),
+                                (sys.stdout, "utf-8", "backslashreplace"),
+                                (sys.stderr, "utf-8", "backslashreplace")):
         try:
-            s.reconfigure(encoding="utf-8")  # type: ignore[attr-defined]
+            s.reconfigure(encoding=encoding, errors=errors)  # type: ignore[union-attr]
         except (AttributeError, ValueError):
             pass
 
@@ -56,7 +59,7 @@ def _params(items: List[str]) -> Dict[str, str]:
     return out
 
 
-def _print_report(rep: Dict, dry_run: bool = False) -> None:
+def _print_report(rep: Dict, dry_run: bool = False, override: Optional[str] = None) -> None:
     print("gate: before %s" % rep["action"])
     for x in rep["results"]:
         mark = "ok  " if x["ok"] else {"stop": "STOP", "warn": "WARN", "info": "info"}[x["severity"]]
@@ -66,8 +69,9 @@ def _print_report(rep: Dict, dry_run: bool = False) -> None:
         if not x["ok"]:
             print("         check: %s" % x["detail"])
             print("         why:   %s" % x["why"])
-    if not rep["results"]:
-        print("  (no rules apply to this action)")
+    if override and rep["blocked"]:
+        print('  --override was not applied: it needs "allow_override": true in the settings, '
+              "and it never opens a built-in stop (GATES-...)")
     if rep["blocked"] and dry_run:
         print("RESULT: BLOCKED - do not proceed. (dry run: nothing was recorded)")
     elif rep["blocked"]:
@@ -79,7 +83,7 @@ def _print_report(rep: Dict, dry_run: bool = False) -> None:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(prog="kept-word", description="Rules as kept-word before an AI agent acts.")
+    p = argparse.ArgumentParser(prog="kept-word", description="Rules checked as gates before an AI agent acts.")
     p.add_argument("--root", help="project root (default: $KEPTWORD_ROOT, $CLAUDE_PROJECT_DIR or cwd)")
     p.add_argument("--version", action="version", version="kept-word " + __version__)
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -100,7 +104,7 @@ def build_parser() -> argparse.ArgumentParser:
     b.add_argument("action")
     b.add_argument("--param", action="append", default=[], metavar="NAME=VALUE")
     b.add_argument("--override", metavar="REASON",
-                   help="pass a failed stop once; the override is queued for review")
+                   help="pass a failed stop once, if settings.allow_override is true; queued for review")
     b.add_argument("--json", action="store_true")
     b.add_argument("--dry-run", action="store_true",
                    help="evaluate only: write nothing to the journal or the review queue")
@@ -145,19 +149,18 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: Optional[List[str]] = None, stdin: Optional[io.TextIOBase] = None) -> int:
     _utf8()
     args = build_parser().parse_args(argv)
-    store = Store(args.root)
     try:
-        return _dispatch(args, store, stdin or sys.stdin)
+        return _dispatch(args, Store(args.root), stdin or sys.stdin)
+    except UnicodeDecodeError as e:
+        print("kept-word: the input is not UTF-8 text (%s)" % e, file=sys.stderr)
     except RulesError as e:
         print("kept-word: %s" % e, file=sys.stderr)
-        return 1
     except (ValueError, KeyError) as e:
         print("kept-word: %s" % (e.args[0] if e.args else e), file=sys.stderr)
-        return 1
     except Exception as e:  # an unexpected error must never look like "go ahead"
         print("kept-word: internal error %s: %s" % (type(e).__name__, e), file=sys.stderr)
-        # Claude Code treats exit 1 of a PreToolUse hook as "continue"; 2 blocks the call.
-        return 2 if args.cmd == "hook" and args.event == "pre-tool-use" else 1
+    # Claude Code treats exit 1 of a PreToolUse hook as "continue"; only 2 blocks the call.
+    return 2 if args.cmd == "hook" and args.event == "pre-tool-use" else 1
 
 
 def _dispatch(args: argparse.Namespace, store: Store, stdin) -> int:
@@ -236,7 +239,7 @@ def _dispatch(args: argparse.Namespace, store: Store, stdin) -> int:
             rep = {k: v for k, v in rep.items() if k != "settings"}
             print(json.dumps(rep, ensure_ascii=False, indent=2))
         else:
-            _print_report(rep, args.dry_run)
+            _print_report(rep, args.dry_run, args.override)
         return 2 if rep["blocked"] else 0
 
     if args.cmd == "check-finish":
@@ -276,7 +279,7 @@ def _dispatch(args: argparse.Namespace, store: Store, stdin) -> int:
         st = store.read_state()
         print("root:      %s" % store.root)
         print("rules:     %s" % (store.rules_path() or "none (run: kept-word init)"))
-        print("snapshot:  %s" % ("WAITING FOR RECONCILE: " + str(st.get("snapshot"))
+        print("snapshot:  %s" % ("WAITING FOR RECONCILE: " + str(st.get("snapshot") or "state.json is damaged")
                                  if st.get("pending_reconcile") else "nothing pending"))
         ob = blocks.list_blocks(store)
         print("open stops: %d" % len(ob))

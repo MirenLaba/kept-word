@@ -9,6 +9,8 @@ from . import blocks, checks, memory
 from . import rules as rules_mod
 from .store import Store
 
+FINISH = "finish"   # the special action of check-finish; it needs no rules of its own
+
 RECONCILE_RULE = {
     "id": "GATES-RECONCILE",
     "severity": "stop",
@@ -16,6 +18,15 @@ RECONCILE_RULE = {
     "text": "A snapshot was taken before compaction and has not been reconciled. "
             "Read .keptword/snapshots/latest.md, check it, then run: kept-word reconcile --note \"...\"",
 }
+
+UNKNOWN_RULE = {
+    "id": "GATES-UNKNOWN-ACTION",
+    "severity": "stop",
+    "why": "A misspelled or forgotten action name would otherwise pass without a single check.",
+    "text": "No rule names this action. Check the spelling, or ask the owner for a rule whose "
+            "applies_to names it (a rule without a check is enough).",
+}
+BUILT_IN = {RECONCILE_RULE["id"], UNKNOWN_RULE["id"]}   # never overridable
 
 
 def load(store: Store) -> Tuple[Dict[str, Any], List[Dict[str, Any]], str]:
@@ -30,9 +41,13 @@ def evaluate(store: Store, action: str, params: Optional[Dict[str, str]] = None)
     settings, rules, rdir = load(store)
     ctx = {"root": store.root, "rules_dir": rdir, "action": action, "params": dict(params or {})}
     results = []
-    if store.read_state().get("pending_reconcile"):
-        results.append(dict(RECONCILE_RULE, ok=False, detail="snapshot not reconciled",
-                            kind="built-in"))
+    state = store.read_state()
+    if state.get("pending_reconcile"):
+        results.append(dict(RECONCILE_RULE, ok=False, kind="built-in",
+                            detail="state.json is damaged - treated as not reconciled"
+                            if state.get("damaged") else "snapshot not reconciled"))
+    if action != FINISH and not rules_mod.known(rules, action):
+        results.append(dict(UNKNOWN_RULE, ok=False, detail="unknown action: %s" % action, kind="built-in"))
     for r in rules:
         if not rules_mod.applies(r, action):
             continue
@@ -54,8 +69,8 @@ def before(store: Store, action: str, params: Optional[Dict[str, str]] = None,
     rep = evaluate(store, action, params)
     rep["overridden"] = False
     if rep["blocked"]:
-        if override and rep["settings"].get("allow_override", True) \
-                and "GATES-RECONCILE" not in rep["stops"]:
+        if override and rep["settings"].get("allow_override", False) \
+                and not BUILT_IN.intersection(rep["stops"]):
             for x in rep["results"]:
                 if not x["ok"] and x["severity"] == "stop":
                     blocks.add(store, "override", x["detail"], action, x["id"], override=override)
@@ -115,11 +130,11 @@ def check_finish(store: Store, task: str, evidence: List[str], evidence_cmds: Li
         instr = memory.find_instruction(store, instruction)
         if not instr:
             problems.append("instruction %s is not in the log" % instruction)
-    rep = evaluate(store, "finish")
+    rep = evaluate(store, FINISH)
     for x in rep["results"]:
         if not x["ok"] and x["severity"] == "stop":
             problems.append("rule %s: %s (%s)" % (x["id"], x["text"], x["detail"]))
-            blocks.add(store, "finish", x["detail"], "finish", x["id"])
+            blocks.add(store, "finish", x["detail"], FINISH, x["id"])
     ok = not problems
     store.journal("finish", task=task, result="PASS" if ok else "BLOCKED", evidence=evidence,
                   evidence_cmds=evidence_cmds, instruction=instr["id"] if instr else instruction,

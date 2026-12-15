@@ -91,6 +91,32 @@ class FailClosedTest(GateCase):
         self.assertEqual(self.hook(CALL)[0], 0)
         self.assertEqual(self.before(), 1)
 
+    def test_unknown_action_is_a_stop(self):
+        self.rules([rule(applies=["send-*"])])
+        code, out, _ = self.run_cli("before", "sned-mailing")
+        self.assertEqual(code, 2)
+        self.assertIn("GATES-UNKNOWN-ACTION", out)
+        self.assertEqual(self.run_cli("before", "send-mailing")[0], 0)
+        self.assertEqual(len(self.store.read_jsonl("blocks.jsonl")), 1)
+
+    def test_rule_for_everything_does_not_make_an_action_known(self):
+        self.rules([rule(applies=["*"])])
+        self.assertEqual(self.run_cli("before", "anything")[0], 2)
+
+    def test_unknown_action_cannot_be_overridden(self):
+        self.rules([rule(applies=["send"])], {"allow_override": True})
+        self.assertEqual(self.run_cli("before", "other", "--override", "please")[0], 2)
+
+    def test_hook_map_action_without_rules_blocks(self):
+        self.rules([rule(applies=["other"])], MAP)
+        self.assertEqual(self.hook(CALL)[0], 2)
+
+    def test_override_is_off_unless_the_owner_turned_it_on(self):
+        self.rules([rule(applies=["send"], check={"type": "file_exists", "path": "x"})])
+        code, out, _ = self.run_cli("before", "send", "--override", "just this once")
+        self.assertEqual(code, 2)
+        self.assertIn("allow_override", out)
+
 
 class JournalProofTest(GateCase):
     def test_journal_records_hash_of_checked_file(self):

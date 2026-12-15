@@ -8,6 +8,7 @@ from __future__ import annotations
 import io
 import json
 import os
+import re
 import shutil
 import sys
 from typing import List, Tuple
@@ -23,6 +24,9 @@ HOOK_EVENTS = {
     "SessionStart": "session-start",
     "Stop": "stop",
 }
+
+# `kept-word hook x`, `kw hook x`, `python -m keptword hook x`, "C:/.../kept-word.exe" hook x
+HOOK_COMMAND = re.compile(r"\b(?:kept-word|keptword|kw)(?:\.exe)?[\"']?\s+hook\s")
 
 
 def _claude_hooks(root: str) -> List[str]:
@@ -41,7 +45,7 @@ def _claude_hooks(root: str) -> List[str]:
             for g in groups or []:
                 for h in (g or {}).get("hooks", []) or []:
                     cmd = str(h.get("command", ""))
-                    if "kept-word hook " in cmd or "kept-word hook " in cmd:
+                    if HOOK_COMMAND.search(cmd):
                         found.append(event)
     return sorted(set(found))
 

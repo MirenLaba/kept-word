@@ -44,7 +44,7 @@ class BeforeTest(GateCase):
         self.assertEqual(json.loads(out)["stops"], ["R-01"])
 
     def test_override_is_queued(self):
-        self.rules([rule(check={"type": "file_exists", "path": "x"})])
+        self.rules([rule(check={"type": "file_exists", "path": "x"})], {"allow_override": True})
         code, out, _ = self.run_cli("before", "act", "--override", "owner asked for a one-off test")
         self.assertEqual(code, 0)
         self.assertIn("OVERRIDDEN", out)

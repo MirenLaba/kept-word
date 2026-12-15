@@ -7,7 +7,7 @@
       { "hooks": [ { "type": "command", "command": "kept-word hook user-prompt" } ] }
     ],
     "PreToolUse": [
-      { "matcher": "Bash|Edit|Write|MultiEdit", "hooks": [ { "type": "command", "command": "kept-word hook pre-tool-use" } ] }
+      { "matcher": "Bash|PowerShell|Edit|Write|MultiEdit|NotebookEdit", "hooks": [ { "type": "command", "command": "kept-word hook pre-tool-use" } ] }
     ],
     "PreCompact": [
       { "matcher": "", "hooks": [ { "type": "command", "command": "kept-word hook pre-compact" } ] }

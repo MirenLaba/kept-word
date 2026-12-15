@@ -39,15 +39,21 @@ class RulesError(Exception):
 
 
 def load_file(path: str) -> Dict[str, Any]:
-    with io.open(path, encoding="utf-8") as fh:
-        raw = fh.read()
+    try:
+        with io.open(path, encoding="utf-8-sig") as fh:   # Windows editors may add a byte order mark
+            raw = fh.read()
+    except UnicodeDecodeError:
+        raise RulesError("%s is not UTF-8 text - save it again with the encoding UTF-8" % path)
     if path.endswith((".yaml", ".yml")):
         try:
             import yaml  # type: ignore
         except ImportError:
             raise RulesError("%s is YAML, but PyYAML is not installed (pip install pyyaml) - "
                              "or use rules.json" % path)
-        data = yaml.safe_load(raw) or {}
+        try:
+            data = yaml.safe_load(raw) or {}
+        except yaml.YAMLError as e:
+            raise RulesError("%s is not valid YAML: %s" % (path, e))
     else:
         try:
             data = json.loads(raw)
@@ -144,8 +150,9 @@ def warnings(data: Dict[str, Any]) -> List[str]:
     settings = data.get("settings") if isinstance(data.get("settings"), dict) else {}
     actions = {m.get("action") for m in settings.get("hook_map", []) or [] if isinstance(m, dict)}
     for a in sorted(x for x in actions if x):
-        if not any(isinstance(r, dict) and applies(r, a) for r in rules):
-            out.append("hook_map sends tool calls to action '%s', but no rule applies to it" % a)
+        if not known([r for r in rules if isinstance(r, dict)], a):
+            out.append("hook_map sends tool calls to action '%s', but no rule names it - "
+                       "every such call will be blocked" % a)
     return out
 
 
@@ -163,6 +170,12 @@ def load(path: str) -> Tuple[Dict[str, Any], List[Dict[str, Any]]]:
 
 def applies(rule: Dict[str, Any], action: str) -> bool:
     return any(fnmatch.fnmatchcase(action, pat) for pat in rule.get("applies_to", []))
+
+
+def known(rules: List[Dict[str, Any]], action: str) -> bool:
+    """Does any rule name this action? A bare "*" applies to everything, so it says nothing about the name."""
+    return any(fnmatch.fnmatchcase(action, pat) for r in rules for pat in r.get("applies_to", [])
+               if pat.strip("*"))
 
 
 def rules_dir(path: str) -> str:

@@ -23,7 +23,7 @@ class GateCase(unittest.TestCase):
     def write(self, rel, text=""):
         p = os.path.join(self.root, rel)
         os.makedirs(os.path.dirname(p), exist_ok=True)
-        with io.open(p, "w", encoding="utf-8") as fh:
+        with io.open(p, "w", encoding="utf-8", newline="\n") as fh:
             fh.write(text)
         return p
 

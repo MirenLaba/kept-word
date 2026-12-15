@@ -8,7 +8,7 @@ Only the latest released version receives security fixes.
 
 Please **do not** open a public issue for security problems.
 
-Report privately to `<SECURITY_CONTACT>` (or through the repository host's private
+Report privately to info@miren.center (or through the repository host's private
 vulnerability reporting, if enabled). Include:
 
 - what the problem is and how it can be used;

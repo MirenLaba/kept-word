@@ -67,6 +67,9 @@ class NoCodeExampleTest(GateCase):
         src = os.path.join(EXAMPLES, "mass-mailing-no-code")
         shutil.rmtree(self.root)
         shutil.copytree(src, self.root)
+        # copytree keeps the shipped file times; NEWS-01 needs an unsubscribe list
+        # "downloaded" in the last 24 h, so mark it as just downloaded.
+        os.utime(os.path.join(self.root, "mailing", "unsubscribed.csv"), None)
         code, out, _ = self.run_cli("before", "send-newsletter", "--dry-run")
         self.assertEqual(code, 2)
         self.assertIn("NEWS-02", out)

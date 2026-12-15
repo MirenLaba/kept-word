@@ -17,6 +17,12 @@ MIN_HOW = 15  # characters; "fixed" is not a description
 
 def add(store: Store, source: str, detail: str, action: str = "", rule_id: str = "",
         override: Optional[str] = None) -> Dict[str, Any]:
+    with store.lock():
+        return _add(store, source, detail, action, rule_id, override)
+
+
+def _add(store: Store, source: str, detail: str, action: str, rule_id: str,
+         override: Optional[str]) -> Dict[str, Any]:
     rows = store.read_jsonl(FILE)
     if not override:
         for r in rows:
@@ -48,6 +54,11 @@ def close(store: Store, block_id: str, how: str, with_owner: bool = False) -> Di
     if len(how) < MIN_HOW:
         raise ValueError("--how must describe what was improved in the rules or the system "
                          "(at least %d characters)" % MIN_HOW)
+    with store.lock():
+        return _close(store, block_id, how, with_owner)
+
+
+def _close(store: Store, block_id: str, how: str, with_owner: bool) -> Dict[str, Any]:
     rows = store.read_jsonl(FILE)
     for r in rows:
         if r.get("id") == block_id:

@@ -17,20 +17,22 @@ def _norm(text: str) -> str:
 
 
 def _digest(text: str) -> str:
-    return hashlib.sha256(_norm(text).encode("utf-8")).hexdigest()
+    return hashlib.sha256(_norm(text).encode("utf-8", "surrogatepass")).hexdigest()
 
 
 def log_instruction(store: Store, text: str, source: str = "owner") -> Dict[str, Any]:
     if not text or not text.strip():
         raise ValueError("instruction text is empty")
-    rows = store.read_jsonl(INSTR)
     digest = _digest(text)
-    for r in rows:
-        if r.get("sha256") == digest:
-            return r  # already recorded - do not duplicate
-    rec = {"id": next_id(rows, "I"), "ts": now(), "source": source, "text": text, "sha256": digest}
-    store.append_jsonl(INSTR, rec)
-    return rec
+    with store.lock():
+        rows = store.read_jsonl(INSTR)
+        # The same message recorded twice in a row (by a hook and by the agent) is one entry. An
+        # older equal text ("yes") is not: the new one must become the latest.
+        if rows and rows[-1].get("sha256") == digest:
+            return rows[-1]
+        rec = {"id": next_id(rows, "I"), "ts": now(), "source": source, "text": text, "sha256": digest}
+        store.append_jsonl(INSTR, rec)
+        return rec
 
 
 def is_logged(store: Store, text: str) -> bool:
@@ -102,11 +104,8 @@ def snapshot(store: Store, settings: Dict[str, Any], reason: str = "manual") -> 
     stamp = ts.replace(":", "").replace("-", "")[:15]
     path = store.path("snapshots", "SNAPSHOT-%s.md" % stamp)
     for target in (path, store.path("snapshots", "latest.md")):
-        with io.open(target, "w", encoding="utf-8") as fh:
-            fh.write(body)
-    state = store.read_state()
-    state.update(pending_reconcile=True, snapshot=path, snapshot_ts=ts)
-    store.write_state(state)
+        store.write_text(target, body)
+    store.update_state(pending_reconcile=True, snapshot=path, snapshot_ts=ts)
     store.journal("snapshot", reason=reason, path=path)
     return path
 
@@ -119,10 +118,8 @@ def reconcile(store: Store, note: str) -> Dict[str, Any]:
     if len(note) < MIN_NOTE:
         raise ValueError("--note must say what you checked and what you found "
                          "(at least %d characters)" % MIN_NOTE)
-    state = store.read_state()
-    if not state.get("pending_reconcile"):
+    if not store.read_state().get("pending_reconcile"):
         raise ValueError("nothing to reconcile: no snapshot is waiting")
-    state.update(pending_reconcile=False, reconciled=now(), reconcile_note=note)
-    store.write_state(state)
+    state = store.update_state(pending_reconcile=False, reconciled=now(), reconcile_note=note)
     store.journal("reconcile", note=note, snapshot=state.get("snapshot"))
     return state

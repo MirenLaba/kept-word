@@ -1,6 +1,6 @@
 # KeptWord specification
 
-Version of this document: for KeptWord **0.2.0**, rules **format 1**.
+Version of this document: for KeptWord **0.3.0**, rules **format 1**.
 Audience: AI agents and programmers who install, configure, extend or embed
 KeptWord. People who just want to set it up should read
 [SETUP.md](SETUP.md) instead.
@@ -46,11 +46,13 @@ The **project root** is, in order of precedence: `--root`, `$KEPTWORD_ROOT`,
 | `blocks.jsonl` | KeptWord | the review queue (9.2) |
 | `instructions.jsonl` | KeptWord | owner instructions, word for word (9.3) |
 | `state.json` | KeptWord | flags, e.g. a snapshot waiting for reconciliation (9.4) |
+| `.lock` | KeptWord | empty; held while a process writes, so parallel runs do not lose entries |
 | `snapshots/SNAPSHOT-<stamp>.md`, `snapshots/latest.md` | KeptWord | snapshots before compaction (9.5) |
 
 If several rule files exist, the first of `rules.json`, `rules.yaml`,
 `rules.yml` is used. Relative paths inside checks are resolved against the
 **project root**; `python` callables against the **folder of the rules file**.
+The rules file is UTF-8, with or without a byte order mark.
 
 ## 3. Rules file (format 1)
 
@@ -105,7 +107,7 @@ Any other key is an error (a typo such as `severty` must not be silently ignored
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
-| `allow_override` | boolean | `true` | whether `--override REASON` may pass failed stops once |
+| `allow_override` | boolean | `false` | whether `--override REASON` may pass failed stops once |
 | `stop_requires_logged_instruction` | boolean | `false` | the `stop` hook refuses to end a turn while the owner's last message is not in `instructions.jsonl` |
 | `hook_map` | array | `[]` | which tool calls trigger which action (10.3) |
 | `snapshot_include` | array of strings | `[]` | files whose first 60 lines are copied into each snapshot |
@@ -126,7 +128,8 @@ and the field, e.g. `rule MAIL-01: check: missing required 'max_age_hours'`.
 
 **Warnings** (valid, but almost certainly not intended; fatal only with
 `--strict`): example placeholders `<YOUR_...>` left in the file; no rule is a
-`stop` with a check; a `hook_map` action that no rule applies to.
+`stop` with a check; a `hook_map` action that no rule names (every such call
+will be blocked).
 
 A file that fails validation is never used: every command that needs the
 rules exits with 1, and the PreToolUse hook blocks (section 11).
@@ -152,13 +155,20 @@ To match a literal `{word}` in a regular expression, write `\{word\}`.
 **A placeholder without a value fails the check** with
 `parameter {name} not given (use --param name=...)`. A gate never guesses.
 
-`command_exit_zero` with `"literal": true` is not filled at all.
+`command_exit_zero` with `"literal": true` is not filled at all. When its
+`command` is a **string**, a value given by the caller (`--param`, tool input,
+the action name) may contain only letters, digits and `_ @ + = : , . / -` (on
+Windows also `\`); with anything else - a space, a quote, `;`, `&`, `$` - the
+check fails, because a shell would interpret it. Use the list form for such values.
 
 ## 5. Check types
 
 Every check returns *passed* or *failed* plus a one-line `detail` shown to the
-person or agent. Every check MAY set `"negate": true`: the result is inverted
-and `detail` is prefixed with `negated: `. Keys starting with `x-` are ignored.
+person or agent. Every check MAY set `"negate": true`: the answer is inverted
+and `detail` is prefixed with `negated: `. Only an answer is inverted: a check
+that **could not be carried out** (nothing to inspect, an unreadable file, a
+command that did not start or timed out, a `python` check that raised or gave no
+answer, a missing parameter) fails with and without `negate`. Keys starting with `x-` are ignored.
 
 ### 5.1 `file_exists`
 
@@ -182,13 +192,14 @@ Fails when nothing matches.
 
 | Field | Required | Meaning |
 |---|---|---|
-| `command` | yes | string (run through the shell) or array of strings (run directly) |
-| `timeout_seconds` | no, default 60 | the command is killed after this time and the check fails |
+| `command` | yes | array of strings (run directly, recommended) or string (run through the shell, see section 4) |
+| `timeout_seconds` | no, default 60 | the command and the processes it started are killed after this time and the check fails |
 | `literal` | no, default false | do not fill placeholders |
 
 Runs in the project root with your permissions. Passes on exit code 0.
-`detail` contains the last line of stdout+stderr. Fails if the command cannot
-start or times out.
+`detail` contains the last line of stdout+stderr; stdin is empty. Fails if the
+command cannot start or times out. With `negate`, use the array form: `cmd.exe`
+answers 1 both for "not found" and for an ordinary failure.
 
 ### 5.4 `regex_absent`
 
@@ -213,7 +224,7 @@ present".
   become line breaks; other tags removed; entities decoded; runs of whitespace
   (including no-break spaces) collapsed to one space per line.
 - `docx` - paragraphs of a Word document (body, headers, footers, footnotes,
-  endnotes; paragraphs inside tables included), one per line; tabs kept.
+  endnotes; tables and text boxes included), one per line; tabs kept.
   Standard library only.
 - `auto` - `html` for `.html`/`.htm`, `docx` for `.docx`, otherwise `raw`.
 
@@ -231,8 +242,8 @@ detail reports how many files were inspected and how many were skipped by
 
 The function receives a copy of the context:
 `{"root", "rules_dir", "action", "params"}` and returns `True` / `False`, or a
-tuple `(bool, "detail")`. Any exception, a missing file or a missing function
-fails the check with the exception in `detail`. The module is loaded fresh on
+tuple `(bool, "detail")`. Any other value, an exception, `sys.exit()`, a missing
+file or a missing function fails the check with the reason in `detail`. The module is loaded fresh on
 every run; it runs with your permissions.
 
 ## 6. How a gate is evaluated
@@ -241,13 +252,16 @@ every run; it runs with your permissions.
 
 1. Load and validate the rules (section 3.4); on failure exit 1.
 2. If `state.json` has `pending_reconcile: true`, add the built-in stop
-   `GATES-RECONCILE` (it cannot be overridden).
+   `GATES-RECONCILE`. If no rule **names** the action, add the built-in stop
+   `GATES-UNKNOWN-ACTION`: a misspelled action must not pass unchecked. A rule
+   names an action when one of its `applies_to` patterns matches it; a bare `*`
+   applies to every action but names none. Built-in stops cannot be overridden.
 3. For each rule whose `applies_to` matches the action, in file order: run its
    check (or record a reminder). All applicable rules run, even after a failure,
    so the report is complete.
 4. The action is **blocked** if any `stop` rule failed.
 5. If blocked and `--override REASON` is given and `allow_override` is true and
-   `GATES-RECONCILE` is not among the stops: every failed stop is queued with
+   no built-in stop is among the stops: every failed stop is queued with
    `source: "override"` and the reason, and the action passes **once**.
    Otherwise every failed stop is queued with `source: "gate"` (an identical
    open entry - same rule, same action, no override - is counted up, not
@@ -260,7 +274,8 @@ every run; it runs with your permissions.
 `--evidence FILE` (exists, non-empty) or `--evidence-cmd CMD` (exit 0, run
 literally) is given and all of them hold; `--instruction ID|latest` names a
 recorded instruction; and every `stop` rule for the special action `finish`
-passes. Failed finish rules are queued with `source: "finish"`.
+passes (`finish` needs no rule of its own here). Failed finish rules are queued
+with `source: "finish"`.
 
 ## 7. Command line and exit codes
 
@@ -303,12 +318,12 @@ with `usage:` on stderr and writes nothing.
 ```
 
 `kind` is the check type, `reminder` for a rule without a check, or
-`built-in` for `GATES-RECONCILE`. `kept-word validate --json` prints
+`built-in` for `GATES-RECONCILE` and `GATES-UNKNOWN-ACTION`. `kept-word validate --json` prints
 `{"file", "ok", "problems": [...], "warnings": [...]}`.
 
 ## 9. Log formats
 
-All logs are UTF-8 JSON Lines, one object per line, appended. Timestamps are
+All logs are UTF-8 JSON Lines, one object per line, appended under a file lock. Timestamps are
 local time with offset, ISO 8601 to the second (`2026-01-31T18:05:00+02:00`).
 Readers MUST skip lines that do not parse (KeptWord does). Fields may be
 added in later versions; readers MUST ignore unknown fields.
@@ -345,13 +360,15 @@ The file is rewritten atomically (temporary file + rename) when an entry changes
 
 `id` (`I-0001`...), `ts`, `source` (`owner`, `user-prompt-hook` or the
 `--source` given), `text` (exactly as given), `sha256` (of the text with
-whitespace runs collapsed - used to avoid duplicates and to match the
-transcript).
+whitespace runs collapsed - used to match the transcript). The same text recorded
+twice in a row is one entry; a text that was recorded earlier, before others, is
+recorded again, so that `latest` is always the last thing the owner said.
 
 ### 9.4 `state.json`
 
 `pending_reconcile` (bool), `snapshot` (path), `snapshot_ts`, `reconciled`,
-`reconcile_note`. A missing or unreadable file means "no flags".
+`reconcile_note`. Replaced atomically. A missing file means "no flags"; a damaged
+one counts as `pending_reconcile: true`, and `kept-word reconcile` repairs it.
 
 ### 9.5 Snapshot (Markdown)
 
@@ -362,7 +379,8 @@ command. Written to `SNAPSHOT-<YYYYMMDDTHHMMSS>.md` and `latest.md`.
 
 ## 10. Hook contracts (Claude Code)
 
-`kept-word hook <event>` reads one JSON object on stdin and answers with an exit
+`kept-word hook <event>` reads one JSON object on stdin (UTF-8, whatever the
+system encoding is) and answers with an exit
 code, stdout and stderr, following Claude Code's hook protocol: exit 0 =
 continue (stdout of `SessionStart` is added to the agent's context), exit 2 =
 block (stderr is shown to the agent). Check the current Claude Code hooks
@@ -370,7 +388,7 @@ documentation if your version differs.
 
 | Event (`kept-word hook ...`) | Claude Code hook | Reads from stdin | Exit / output |
 |---|---|---|---|
-| `pre-tool-use` | `PreToolUse` | `tool_name`, `tool_input` | 0 if no rules file, no `hook_map` match, or all matched gates pass; **2** with an explanation on stderr if a matched gate blocks, the rules file is invalid, stdin is not a JSON object, or an internal error occurs |
+| `pre-tool-use` | `PreToolUse` | `tool_name`, `tool_input` | 0 if no rules file, no `hook_map` match, or all matched gates pass; **2** with an explanation on stderr if a matched gate blocks, the rules file is invalid, stdin is not a JSON object, or any error occurs - never 1, because Claude Code continues after 1 |
 | `pre-compact` | `PreCompact` | `trigger` (optional) | always 0; takes a snapshot, sets `pending_reconcile`; stderr names the snapshot |
 | `session-start` | `SessionStart` | nothing required | always 0; stdout: the waiting snapshot (if any) with the instruction to reconcile, the number of open stops, the last 3 instructions |
 | `stop` | `Stop` | `transcript_path` (only if `stop_requires_logged_instruction`) | 2 while a snapshot is not reconciled, or while the last user message in the transcript is not recorded; otherwise 0 |
@@ -406,9 +424,11 @@ cause or tell the owner what is missing.
 | `pattern` | no | regular expression **searched** in the subject; without it every call of the tool matches |
 | `field` | no | the input field used as the subject |
 
-The **subject** is `field` if given; otherwise `command` for `Bash`;
+The **subject** is `field` if given; otherwise `command` for `Bash` and `PowerShell`;
 `file_path` (or `notebook_path`) for `Edit`, `Write`, `MultiEdit`,
-`NotebookEdit`; otherwise the tool input serialised as JSON. Every matching
+`NotebookEdit`; otherwise the tool input serialised as JSON. `pattern` is searched
+in the subject as it is and with `\` replaced by `/`, so `config/production/` also
+matches a Windows path. Every matching
 entry runs its gate, in order; the first that blocks blocks the call. The gate
 receives the parameters `subject` plus every top-level tool-input field whose
 value is a string or a number (as a string), so rules can use `{subject}`,
@@ -430,31 +450,43 @@ action, so it does not depend on the agent remembering.
 |---|---|
 | Rules file is not valid JSON/YAML, or fails validation | every command that needs rules exits 1; `pre-tool-use` exits 2 |
 | Rules file uses a newer `format` | exit 1: "upgrade KeptWord"; `pre-tool-use` exits 2 |
+| No rule names the action (a typo, a forgotten rule) | `before` and `pre-tool-use` exit 2 with `GATES-UNKNOWN-ACTION`; not overridable |
 | A placeholder has no value | the check fails |
+| A value with spaces or shell signs would go into a string `command` | the check fails |
 | A file to inspect is missing, unreadable or not a valid document | the check fails (`missing_ok` is the only opt-out, for `regex_absent`) |
-| A `python` check raises, or its file/function is missing | the check fails |
+| A `python` check raises, exits, gives no answer, or its file/function is missing | the check fails |
 | A command cannot start or times out | the check fails |
 | Any other exception inside a check (e.g. a regex that becomes invalid after filling a parameter) | the check fails: `check could not run (...)` |
+| Any of the failures above in a check with `negate` | the check still fails |
+| `pre-tool-use` gets stdin that is not UTF-8 | exit 2 |
 | `pre-tool-use` gets stdin that is not a JSON object | exit 2 (when a rules file exists) |
-| Internal error while handling `pre-tool-use` | exit 2 |
+| Any error while handling `pre-tool-use` | exit 2 |
 | Internal error in any other command | exit 1 (non-zero = do not proceed) |
 | Damaged line in a JSONL log | skipped, so one bad line does not stop the gate |
+| `state.json` is damaged | treated as a snapshot waiting for reconciliation |
 | A snapshot is waiting for reconciliation | every `before` blocks with `GATES-RECONCILE`; not overridable |
 
-The only open case is intentional: a project **without** a rules file has not
+One open case is intentional: a project **without** a rules file has not
 opted in, so `pre-tool-use` lets calls through (and `before` exits 1).
 
-These behaviours are covered by `tests/test_fail_closed.py`.
+What a gate cannot see, it cannot stop: a tool call no `hook_map` entry matches,
+a hook the agent does not run or cuts off at its own time limit, a script started
+past its wrapper, someone editing the files in `.keptword/`.
+[PERMISSIONS.md](PERMISSIONS.md) shows how to close these side doors.
+
+These behaviours are covered by `tests/test_fail_closed.py`,
+`test_check_safety.py`, `test_hook_input.py`, `test_store.py` and
+`test_wrappers.py`.
 
 ## 12. Versioning
 
 - The package follows Semantic Versioning. Before 1.0, minor versions MAY
   change formats; every change is listed in `CHANGELOG.md`.
 - The rules file carries `format` (integer). Format 1 is the format of 0.1.0
-  extended in 0.2.0 with new optional fields and placeholders. One tightening
-  came with the schema in 0.2.0 (0.1.0 was never released): unknown keys are
-  now errors instead of being ignored - put your own annotations under `x-`
-  keys. From 0.2.0 on, a change that makes an existing valid file invalid or
+  extended in 0.2.0 with new optional fields and placeholders. Neither 0.1.0 nor
+  0.2.0 was released, so two tightenings kept the number: unknown keys are
+  errors (0.2.0; put your own annotations under `x-` keys), and `allow_override`
+  is `false` unless set (0.3.0). From 0.3.0 on, a change that makes an existing valid file invalid or
   changes its meaning MUST increase `format`.
 - KeptWord refuses a file whose `format` is higher than it understands,
   instead of guessing.

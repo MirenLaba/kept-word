@@ -2,7 +2,7 @@
   "settings": {
     "allow_override": false,
     "hook_map": [
-      { "tool": "Bash", "pattern": "<YOUR_SEND_COMMAND_REGEX, e.g. send_mailing\\.py>", "action": "send-mailing" }
+      { "tool": "Bash|PowerShell", "pattern": "<YOUR_SEND_COMMAND_REGEX, e.g. send_mailing\\.py>", "action": "send-mailing" }
     ],
     "snapshot_include": ["<YOUR_STATUS_FILE, e.g. notes/status.md>"],
     "reconcile_checklist": ["Confirm how many messages were already sent today before sending more."]

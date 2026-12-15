@@ -3,7 +3,7 @@
   "settings": {
     "allow_override": false,
     "hook_map": [
-      { "tool": "Bash", "pattern": "send_newsletter", "action": "send-newsletter" }
+      { "tool": "Bash|PowerShell", "pattern": "send_newsletter", "action": "send-newsletter" }
     ],
     "snapshot_include": ["mailing/sent_log.csv"],
     "reconcile_checklist": [

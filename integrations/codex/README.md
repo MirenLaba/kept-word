@@ -26,9 +26,16 @@ bin/gated send-mailing --param campaign=spring -- python send_mailing.py spring
 .\bin\gated.ps1 send-mailing --param campaign=spring --run python send_mailing.py spring
 ```
 
-Any non-zero exit of the gate stops the wrapper with the same code. If
-`kept-word` is not on PATH, set `KEPTWORD` (for example
-`KEPTWORD="python -m keptword"`).
+Any non-zero exit of the gate stops the wrapper with the same code. Before the
+separator only `--param` and `--override` are accepted; anything else (`--help`,
+`--dry-run`) is refused and nothing runs. If `kept-word` is not on PATH, set
+`KEPTWORD` (`KEPTWORD="python -m keptword"`, in PowerShell
+`$env:KEPTWORD = "python -m keptword"`). The value is split at spaces.
+
+The wrapper checks the rules of the action you name; it does not know whether the
+command belongs to it. For an agent, put both into a small launcher
+(`bin/send-mailing`) and allow only that - see
+[docs/PERMISSIONS.md](../../docs/PERMISSIONS.md).
 
 ## Worked example
 
@@ -38,6 +45,7 @@ Project layout:
 my-newsletter/
   AGENTS.md                 <- contains the block from AGENTS.snippet.md
   bin/gated                 <- the wrapper
+  bin/send-newsletter       <- the launcher: gate and command together
   .keptword/rules.json      <- your rules
   mailing/letter.html
   send_newsletter.py
@@ -62,14 +70,21 @@ my-newsletter/
 }
 ```
 
+`bin/send-newsletter`:
+
+```bash
+#!/bin/sh
+exec bin/gated send-newsletter -- python send_newsletter.py
+```
+
 Add to `AGENTS.md`, under the snippet:
 
 ```markdown
-Send the newsletter only with: bin/gated send-newsletter -- python send_newsletter.py
+Send the newsletter only with: bin/send-newsletter
 Never run send_newsletter.py directly.
 ```
 
-Now when you ask Codex "send the newsletter", it runs the wrapper. If
+Now when you ask Codex "send the newsletter", it runs the launcher. If
 `[name]` is still in the letter, the gate prints the rule and its `why`, exits
 with 2, and the script never starts. The stop is in `kept-word blocks list`
 until someone records how the system was improved.
@@ -88,8 +103,8 @@ sandbox_mode = "workspace-write" # edit files in the project, nothing outside
 network_access = false           # sending mail needs the network -> Codex must ask you
 ```
 
-With this, sending anything to the outside world needs your approval, and the
-only command you approve is `bin/gated ...` - the gate has already checked it.
+With this, sending anything to the outside world needs your approval. Approve only
+your launchers; if you are shown `bin/gated ...`, read the command after `--` too.
 Setting names can change between Codex versions: check the current Codex
 documentation if a key is not recognised. The full recipe, also for Claude
 Code, is in [docs/PERMISSIONS.md](../../docs/PERMISSIONS.md).

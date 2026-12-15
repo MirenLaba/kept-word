@@ -1,6 +1,6 @@
 # Example: sending a mailing
 
-A neutral example of kept-word before an email campaign is sent. Replace every
+A neutral example of gates before an email campaign is sent. Replace every
 `<YOUR_...>` placeholder with your own paths, commands and reasons.
 
 What each rule protects against:

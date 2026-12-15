@@ -4,8 +4,8 @@ This project uses KeptWord. Its rules are in `.keptword/rules.json`; each rule
 says why it exists.
 
 1. Before any action listed under `applies_to` in `.keptword/rules.json`, run
-   `kept-word before <action>` - or run the action through the wrapper:
-   `integrations/codex/gated.sh <action> [--param k=v] -- <command>`.
+   `kept-word before <action>` - or run the action through its launcher in `bin/`,
+   or the wrapper: `bin/gated <action> [--param k=v] -- <command>`.
    Any non-zero exit means **stop**: do not proceed, do not retry another way,
    do not edit the rule or add `--override`. Tell the person what the gate
    said and what is missing.

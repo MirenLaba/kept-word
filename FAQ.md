@@ -26,9 +26,9 @@ the recommended setups call the gate from outside the agent: a Claude Code
 `PreToolUse` hook, or the wrapper script that does the real action.
 
 **6. Can the agent override a stop?**
-Only if `allow_override` is `true`, and only with a written reason. Every
-override goes to the review queue. For irreversible actions set
-`allow_override` to `false`.
+Not by default. If you set `allow_override` to `true`, anyone who runs the gate -
+the agent too - can pass a stop once with a written reason, and every override
+goes to the review queue. For irreversible actions leave it `false`.
 
 **7. Why does every rule need a `why`?**
 A rule without its reason gets deleted the first time it is inconvenient. The
@@ -85,7 +85,7 @@ That is intentional: a broken gate must not look like an open one. Run
 Yes. `applies_to` is a list and accepts patterns such as `delete-*` or `*`.
 
 **19. Is this production-ready?**
-Version 0.2.0 is early. It is small and tested, but formats may change before
+Version 0.3.0 is early. It is small and tested, but formats may change before
 1.0. Read [SUPPORT.md](SUPPORT.md) for what support to expect.
 
 **20. Who made it and why?**
@@ -103,11 +103,11 @@ guarded. It can run next to a code guardrail: one keeps your repository
 safe, the other keeps your work and your authorship in your hands.
 
 **22. What happens when KeptWord itself breaks?**
-It stops the action. A broken rules file, a missing parameter, an unreadable
-document, a crashing check or an internal error in the PreToolUse hook all
-block instead of letting the action through. The full list is in
-[SPEC section 11](docs/SPEC.md#11-behaviour-on-errors-fail-closed); each case
-is a test in `tests/test_fail_closed.py`.
+It stops the action. A broken rules file, an unknown action name, a missing
+parameter, an unreadable document, a crashing check or an internal error in the
+PreToolUse hook all block instead of letting the action through. The full list is in
+[SPEC section 11](docs/SPEC.md#11-behaviour-on-errors-fail-closed), with the
+tests that cover it.
 
 **23. Can I see your own rules?**
 No. Our rules are our incidents: they name our people, files, templates and
@@ -122,7 +122,7 @@ Yes. KeptWord works on its own, with any agent. If you use the standard,
 KeptWord gives you evidence for its human-authorship and safety questions:
 a verbatim log of instructions, a journal of gates, a review queue of stops.
 
-## Why doesn't it work for me? (10 common causes)
+## Why doesn't it work for me? (11 common causes)
 
 Start with `kept-word doctor`: it checks most of these and says what to fix.
 
@@ -130,7 +130,7 @@ Start with `kept-word doctor`: it checks most of these and says what to fix.
 |---|---|---|---|
 | 1 | Everything passes, nothing is ever checked | Example placeholders `<YOUR_...>` are still in the rules, or every rule is a reminder or `warn` | `kept-word validate --strict`; give each important rule `severity: stop` and a real check |
 | 2 | The agent did the action and no gate ran | Nothing calls the gate: no hook, no wrapper, only an instruction the agent forgot | Call `kept-word before` from the script that performs the action, or enable hooks (Claude Code); check with `kept-word doctor` |
-| 3 | Hooks are on, but this command is not gated | The `hook_map` pattern does not match the real command (other script name, other path separator, other tool name) | `kept-word hook-test --tool Bash --input '{"command": "<the real command>"}'` and adjust `pattern` / `tool` |
+| 3 | Hooks are on, but this command is not gated | The `hook_map` pattern does not match the real command (other script name, other tool name - `Bash` or `PowerShell`) | `kept-word hook-test --tool Bash --input '{"command": "<the real command>"}'` and adjust `pattern` / `tool` |
 | 4 | "no rules file" although you created one | The hook runs in another folder than your project | Set `KEPTWORD_ROOT` (or `--root`); `kept-word status` prints the root it uses |
 | 5 | Hook fails with "command not found" | `kept-word` is not on the PATH of the agent's environment | Use `python -m keptword hook ...` with the full path to the Python you installed it into |
 | 6 | Every run blocks: "parameter {x} not given" | The rule uses `{x}` and the caller does not pass `--param x=...` | Pass the parameter, or use a separate action for inputs that are sometimes absent (e.g. one `send-attachment` per file) |
@@ -138,6 +138,7 @@ Start with `kept-word doctor`: it checks most of these and says what to fix.
 | 8 | A text rule misses obvious mistakes or stops on markup | It searches raw HTML or a binary Word file, or the phrase is split across lines, or the case differs | `"extract": "html"` / `"docx"` / `"auto"`, `"scope": "text"`, `"flags": "i"` |
 | 9 | A rule never stops anything | Its check cannot fail (wrong path with `missing_ok`, inverted `negate`, regex that never matches) | Try it on a known bad example: `kept-word before <action> --dry-run` must say BLOCKED |
 | 10 | Suddenly everything is blocked | A snapshot was taken before compaction and waits for reconciliation, or the rules file became invalid | `kept-word status`; read `.keptword/snapshots/latest.md` and run `kept-word reconcile --note "..."`, or `kept-word validate` |
+| 11 | "GATES-UNKNOWN-ACTION" | No rule names this action: a typo, or only a rule for `*` | Use the same name in the call, in `hook_map` and in `applies_to`; a rule without a check is enough to name an action |
 
 Also common on Windows: in JSON a backslash must be doubled (`"C:\\work\\file.txt"`),
 or simply use forward slashes (`C:/work/file.txt`).

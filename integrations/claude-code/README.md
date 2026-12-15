@@ -26,16 +26,18 @@ Hook commands run with your user permissions. Read them before you enable them.
 
 ```json
 "hook_map": [
-  { "tool": "Bash", "pattern": "send_mailing\.py", "action": "send-mailing" },
+  { "tool": "Bash|PowerShell", "pattern": "send_mailing\\.py", "action": "send-mailing" },
   { "tool": "Edit|Write", "pattern": "config/production/", "action": "change-production-config" }
 ]
 ```
 
 - `tool` - a regular expression matched against the whole tool name.
 - `pattern` - a regular expression searched in the "subject": the command for
-  `Bash`, the file path for `Edit` / `Write` / `MultiEdit` / `NotebookEdit`, the
+  `Bash` and `PowerShell`, the file path for `Edit` / `Write` / `MultiEdit` / `NotebookEdit`, the
   JSON of the input for other tools. Use `field` to pick a specific input field.
-- `action` - the gate to run.
+  Write paths with `/`: Windows paths are matched too.
+- `action` - the gate to run. At least one rule must name it in `applies_to`,
+  otherwise the call is blocked as an unknown action.
 
 Inside rules, the subject is available as `{subject}`, and simple input fields
 as `{command}`, `{file_path}` and so on.

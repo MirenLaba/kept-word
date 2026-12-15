@@ -38,7 +38,7 @@ Ask these one at a time, in plain words, and write the answers down:
 4. "How could a computer see that it was checked? A file that exists, a list
    that is fresh, a word that must not appear, a command that must succeed?"
 5. "When the gate says stop, may anyone - including me - skip it once with a
-   written reason, or never?" (`allow_override`)
+   written reason, or never?" (`allow_override`; never is the default)
 
 If they cannot name an incident yet, start with **one** reminder rule (no
 check) for their riskiest action, and come back after a week of work
@@ -69,6 +69,7 @@ Use this mapping. Pick the simplest check that would have caught the incident.
 | "the old wording only matters in one context" | `regex_absent` + `only_if` | `"only_if": "(?i)pilot"` |
 | "the wrong version of a file was attached" | `regex_absent` with `value` | `"value": "{file}", "pattern": ["archive[/\\\\]", "\\.bak"]` |
 | "it was done without today's entry in the log" | `regex_absent` + `negate` + `{today}` | `"pattern": "{today:%d.%m.%Y}", "negate": true` |
+| "a check needs a value from outside" | `command_exit_zero` with a **list**; in a string, values with spaces or shell signs are refused | `"command": ["python", "check.py", "{file}"]` |
 | "the tests / the health check were not run" | `command_exit_zero` | `"command": ["python", "-m", "pytest", "-q"]` |
 | "the numbers did not match our formula" | `python` calling *their* function | `"callable": "checks/prices.py:prices_ok"` |
 | "I just want to be reminded" | no `check` (a reminder) | |
@@ -92,7 +93,8 @@ Write the rule:
 - `applies_to`: action names you invent with them (`send-newsletter`,
   `delete-files`). Use one action per thing that can be missing: e.g. a
   separate `send-attachment` per attached file, instead of a parameter that is
-  sometimes absent (a missing parameter fails the check by design).
+  sometimes absent (a missing parameter fails the check by design). An action
+  that no rule names is blocked, so write the names exactly the same everywhere.
 - Put `python` checks in `.keptword/checks/`, standard library only, with the
   few values they may change (paths, limits) as CAPITALISED constants at the
   top - see [`examples/mass-mailing-no-code`](examples/mass-mailing-no-code).
@@ -114,14 +116,15 @@ into `.claude/settings.json` (ask before changing their settings), then map
 tool calls to actions in `settings.hook_map`:
 
 ```json
-"hook_map": [ { "tool": "Bash", "pattern": "send_newsletter", "action": "send-newsletter" } ]
+"hook_map": [ { "tool": "Bash|PowerShell", "pattern": "send_newsletter", "action": "send-newsletter" } ]
 ```
 
 **Codex and agents that read `AGENTS.md`:** copy
 [`integrations/codex/AGENTS.snippet.md`](integrations/codex/AGENTS.snippet.md)
 into the project's `AGENTS.md` and run risky actions through the wrapper
 `integrations/codex/gated.sh <action> -- <command>` (Windows:
-`gated.ps1 <action> --run <command>`). See [integrations/codex](integrations/codex/README.md).
+`gated.ps1 <action> --run <command>`). Make one small launcher per action, so the
+command cannot be swapped. See [integrations/codex](integrations/codex/README.md).
 
 **Permissions:** let routine work run without questions and keep risky actions
 behind gates - the recipe is in [docs/PERMISSIONS.md](docs/PERMISSIONS.md).

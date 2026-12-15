@@ -41,6 +41,19 @@ bin/gated send-mailing --param campaign=spring -- python send_mailing.py spring
 Обгортка (`gated.sh` і `gated.ps1`) описана в
 [integrations/codex/README.md](../integrations/codex/README.md).
 
+**Далі зробіть для кожної дії власний маленький пускач**, у якому записано і дію, і
+команду. Наприклад, `bin/send-mailing` (і `chmod +x bin/send-mailing`):
+
+```bash
+#!/bin/sh
+exec bin/gated send-mailing --param "campaign=$1" -- python send_mailing.py "$1"
+```
+
+Навіщо: обгортка перевіряє правила тієї дії, яку їй *назвали*; вона не знає, чи
+команда після `--` належить до цієї дії. Агент, якому дозволено `bin/gated` з
+чим завгодно, може запустити що завгодно. Пускач лишає йому один вибір —
+кампанію.
+
 ## Крок 3 — Claude Code
 
 У `.claude/settings.json` вашого проєкту поєднайте дозволи з хуками KeptWord
@@ -53,13 +66,23 @@ bin/gated send-mailing --param campaign=spring -- python send_mailing.py spring
       "Read",
       "Edit(./drafts/**)",
       "Edit(./notes/**)",
-      "Bash(kept-word:*)",
-      "Bash(kw:*)",
-      "Bash(bin/gated:*)",
+      "Bash(kept-word before:*)",
+      "Bash(kept-word status:*)",
+      "Bash(kept-word doctor:*)",
+      "Bash(kept-word validate:*)",
+      "Bash(kept-word log-instruction:*)",
+      "Bash(kept-word snapshot:*)",
+      "Bash(kept-word reconcile:*)",
+      "Bash(kept-word blocks list:*)",
+      "Bash(bin/send-mailing:*)",
       "Bash(python -m unittest:*)"
     ],
     "ask": [
-      "Edit(./.keptword/**)"
+      "Edit(./.keptword/**)",
+      "Edit(./bin/**)",
+      "Bash(bin/gated:*)",
+      "Bash(kept-word check-finish:*)",
+      "Bash(kept-word blocks close:*)"
     ],
     "deny": [
       "Bash(python send_mailing.py:*)",
@@ -73,11 +96,21 @@ bin/gated send-mailing --param campaign=spring -- python send_mailing.py spring
 }
 ```
 
-- **allow** — рутина й обгортка з воротами виконуються без питань. Обгортку
-  безпечно дозволити, бо ворота всередині неї.
-- **ask** — зміну самих правил завжди погоджуєте ви.
-- **deny** — небезпечний скрипт напряму й журнали KeptWord. Агент не може
-  оминути ворота чи переписати власну історію.
+- **allow** — рутина й ваші пускачі виконуються без питань. Пускач безпечно
+  дозволити, бо в ньому закріплено і ворота, і команду.
+- **ask** — зміну правил і пускачів завжди погоджуєте ви. Так само `bin/gated` з
+  довільною командою і `check-finish`, бо `--evidence-cmd` запускає будь-яку
+  команду, яку йому дали.
+- **deny** — небезпечний скрипт напряму й редагування журналів KeptWord.
+
+Лишайте `allow_override` вимкненим (`false`, так і є типово). Якщо ввімкнути
+(`true`), кожен, хто запускає ворота, — і агент теж — зможе пройти зупинку, написавши
+причину.
+
+Ці списки впізнають команди за їхнім початком, тому це паркан, а не сейф: скрипт,
+який агентові дозволено написати й запустити, може все, що можете ви. Для дій,
+які ніколи не мають відбутися без вас, тримайте пароль чи ключ там, де агент не
+може його прочитати.
 
 Далі додайте `hook_map` у `.keptword/rules.json`, щоб хук `PreToolUse`
 запускав ворота, навіть якщо небезпечну команду сформульовано так, як ваш
@@ -86,14 +119,16 @@ bin/gated send-mailing --param campaign=spring -- python send_mailing.py spring
 ```json
 "settings": {
   "hook_map": [
-    { "tool": "Bash", "pattern": "send_mailing", "action": "send-mailing" },
-    { "tool": "Bash", "pattern": "\\brm\\b", "action": "delete-files" }
+    { "tool": "Bash|PowerShell", "pattern": "send_mailing", "action": "send-mailing" },
+    { "tool": "Bash|PowerShell", "pattern": "\\b(rm|del|Remove-Item)\\b", "action": "delete-files" }
   ]
 }
 ```
 
 Дві лінії захисту: дозволи вирішують, *кого питати*, ворота — *чи може дія
-відбутися взагалі*. Перевірити все налаштування: `kept-word doctor`.
+відбутися взагалі*. Перевірити все налаштування: `kept-word doctor`. Кожну дію з
+`hook_map` має називати хоча б одне правило (`applies_to`); дію, якої не називає
+жодне правило, завжди зупинено.
 
 Точний запис дозволів може змінюватися між версіями Claude Code; якщо
 правило не діє, звірте з чинною документацією Claude Code про налаштування.
@@ -102,7 +137,7 @@ bin/gated send-mailing --param campaign=spring -- python send_mailing.py spring
 
 1. Скопіюйте [`integrations/codex/AGENTS.snippet.md`](../integrations/codex/AGENTS.snippet.md)
    у свій `AGENTS.md` і додайте по рядку на кожну небезпечну дію:
-   «Розсилку надсилай лише так: `bin/gated send-newsletter -- python send_newsletter.py`.
+   «Розсилку надсилай лише так: `bin/send-newsletter`.
    Ніколи не запускай `send_newsletter.py` напряму».
 2. У `~/.codex/config.toml` тримайте агента в межах проєкту й без мережі,
    доки ви не погодите:
@@ -116,8 +151,9 @@ bin/gated send-mailing --param campaign=spring -- python send_mailing.py spring
    ```
 
    Тоді рутина в проєкті йде без питань. Усе, що виходить у зовнішній світ,
-   потребує вашого погодження, і єдина команда, яку ви погоджуєте, —
-   `bin/gated ...`, що вже пройшла ворота.
+   потребує вашого погодження. Погоджуйте лише свої пускачі
+   (`bin/send-newsletter`); якщо вам показують `bin/gated ...`, прочитайте весь
+   рядок: ворота перевіряють правила дії, а не команду після `--`.
 
 Назви параметрів можуть змінюватися між версіями Codex; якщо параметр не
 розпізнано, звірте з чинною документацією Codex.

@@ -34,6 +34,10 @@ recipient, and the letter still says `[name]`. Fix both in a text editor:
 
 Run the same command again: `RESULT: PASS`.
 
+If a day has passed since you downloaded KeptWord, you will also see NEWS-01: the
+unsubscribe list is now older than 24 hours. That is the gate doing its work. Open
+`mailing/unsubscribed.csv` and save it again, as if you had just downloaded it.
+
 ## Make it yours
 
 1. Copy the `.keptword` folder into the folder where your mailing files live.

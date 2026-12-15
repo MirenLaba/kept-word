@@ -3,8 +3,8 @@
 **Your AI assistant can quote your rules - and still breaks them, forgets them
 after the conversation is compacted, and says "done" without proof.**
 
-*KeptWord - house rules your AI assistant can't skip: gates before every
-action, proof before every "done".*
+*KeptWord - house rules the computer checks for your AI assistant: gates before
+risky actions, proof before every "done".*
 
 Guardrails for Claude Code, Codex and any agent that reads `AGENTS.md` - for
 people and teams who run e-mail, documents, files and people's data with AI,
@@ -106,12 +106,13 @@ RESULT: BLOCKED - do not proceed. The stop is queued for review (kept-word block
 |---|---|---|
 | `file_exists` | `path` (glob allowed) | the file exists |
 | `file_fresh` | `path`, `max_age_hours` | the newest matching file is younger than the limit |
-| `command_exit_zero` | `command` (string or list), `timeout_seconds` | the command exits with 0 |
+| `command_exit_zero` | `command` (a list; a string goes through the shell), `timeout_seconds` | the command exits with 0 |
 | `regex_absent` | `path` or `value`; `pattern` (one or a list); `flags`; `scope` (`line`/`text`); `extract` (`raw`/`html`/`docx`/`auto`); `only_if`; `missing_ok` | no pattern matches the (visible) text |
 | `python` | `callable` (`file.py:function`, relative to `.keptword/`) | the function returns `True` or `(True, "detail")` |
 | *(no check)* | | always - a reminder shown every time |
 
-Any check can add `"negate": true`. `{name}` in a check is filled from
+Any check can add `"negate": true` to turn its answer around; a check that could
+not run stays failed. `{name}` in a check is filled from
 `--param name=value`; `{today}`, `{yesterday}`, `{now}` (with an optional
 format, `{today:%d.%m.%Y}`) are built in; a missing parameter fails the check.
 A broken check fails closed. The exact behaviour of every field is in
@@ -147,7 +148,7 @@ Optional `"settings"` in the rules file:
 
 | Key | Default | Meaning |
 |---|---|---|
-| `allow_override` | `true` | whether `--override` may pass a failed stop once (always queued for review) |
+| `allow_override` | `false` | whether `--override` may pass a failed stop once (always queued for review) |
 | `hook_map` | `[]` | which agent tool calls trigger which gate (see the integration guide) |
 | `stop_requires_logged_instruction` | `false` | the Stop hook refuses to end a turn while the owner's last message is not recorded |
 | `snapshot_include` | `[]` | files whose beginning is copied into each snapshot |
@@ -179,12 +180,14 @@ Optional `"settings"` in the rules file:
 ## Fails closed
 
 When KeptWord cannot decide, the action does not happen: a broken rules
-file, a missing parameter, an unreadable document, a crashing check, a command
-that cannot start, unreadable hook input or an internal error in the
-PreToolUse hook - all of them stop the action instead of letting it through.
-The only open case is a project that has no rules file at all (it has not
-opted in). The full list is in [SPEC section 11](docs/SPEC.md#11-behaviour-on-errors-fail-closed)
-and every case is a test in [`tests/test_fail_closed.py`](tests/test_fail_closed.py).
+file, an action name that no rule mentions, a missing parameter, an unreadable
+document, a crashing check, a command that cannot start, unreadable hook input
+or an internal error in the PreToolUse hook - all of them stop the action
+instead of letting it through. The intended exception is a project that has no
+rules file at all (it has not opted in). A gate can only stop what is routed
+through it: how to close the side doors is in
+[docs/PERMISSIONS.md](docs/PERMISSIONS.md). The full list is in [SPEC section 11](docs/SPEC.md#11-behaviour-on-errors-fail-closed)
+and the cases are covered by tests, see [`tests/test_fail_closed.py`](tests/test_fail_closed.py).
 
 ## Story
 
@@ -212,7 +215,7 @@ done with AI: `<STANDARD_URL>`.
 
 ## Status
 
-Version 0.2.0 - early. The file formats may still change before 1.0. See
+Version 0.3.0 - early. The file formats may still change before 1.0. See
 [CHANGELOG.md](CHANGELOG.md).
 
 ## Contributing, support, security

@@ -41,6 +41,19 @@ bin/gated send-mailing --param campaign=spring -- python send_mailing.py spring
 See [integrations/codex/README.md](../integrations/codex/README.md) for the
 wrapper (`gated.sh` and `gated.ps1`).
 
+**Then give each action its own small launcher**, with the action and the command
+written into it. For example `bin/send-mailing` (and `chmod +x bin/send-mailing`):
+
+```bash
+#!/bin/sh
+exec bin/gated send-mailing --param "campaign=$1" -- python send_mailing.py "$1"
+```
+
+Why: the wrapper checks the rules of the action it is *given*; it cannot know
+whether the command after `--` belongs to that action. An agent that may run
+`bin/gated` with anything may run anything. A launcher leaves it one choice: the
+campaign.
+
 ## Step 3 - Claude Code
 
 In `.claude/settings.json` of your project, combine permissions with the
@@ -54,13 +67,23 @@ KeptWord hooks from
       "Read",
       "Edit(./drafts/**)",
       "Edit(./notes/**)",
-      "Bash(kept-word:*)",
-      "Bash(kw:*)",
-      "Bash(bin/gated:*)",
+      "Bash(kept-word before:*)",
+      "Bash(kept-word status:*)",
+      "Bash(kept-word doctor:*)",
+      "Bash(kept-word validate:*)",
+      "Bash(kept-word log-instruction:*)",
+      "Bash(kept-word snapshot:*)",
+      "Bash(kept-word reconcile:*)",
+      "Bash(kept-word blocks list:*)",
+      "Bash(bin/send-mailing:*)",
       "Bash(python -m unittest:*)"
     ],
     "ask": [
-      "Edit(./.keptword/**)"
+      "Edit(./.keptword/**)",
+      "Edit(./bin/**)",
+      "Bash(bin/gated:*)",
+      "Bash(kept-word check-finish:*)",
+      "Bash(kept-word blocks close:*)"
     ],
     "deny": [
       "Bash(python send_mailing.py:*)",
@@ -74,11 +97,20 @@ KeptWord hooks from
 }
 ```
 
-- **allow** - routine work and the gated wrapper run without a question. The
-  wrapper is safe to allow because the gate is inside it.
-- **ask** - changing the rules themselves always comes to you.
-- **deny** - the risky script called directly, and the KeptWord logs. The agent
-  cannot skip the gate or rewrite its own history.
+- **allow** - routine work and your launchers run without a question. A launcher
+  is safe to allow because both the gate and the command are fixed inside it.
+- **ask** - changing the rules or the launchers always comes to you. So does
+  `bin/gated` with a free choice of command, and `check-finish`, because
+  `--evidence-cmd` runs any command it is given.
+- **deny** - the risky script called directly, and editing the KeptWord logs.
+
+Leave `allow_override` at `false` (the default). If you set it to `true`, whoever
+runs the gate - the agent too - can pass a stop by writing a reason.
+
+These lists recognise commands by how they begin, so they are a fence, not a
+vault: a script the agent is allowed to write and run can still do anything you
+can. For actions that must never happen without you, keep the password or key
+where the agent cannot read it.
 
 Then add a `hook_map` to `.keptword/rules.json`, so the `PreToolUse` hook
 runs the gate even if a risky command is phrased in a way your `deny` list did
@@ -87,15 +119,16 @@ not foresee:
 ```json
 "settings": {
   "hook_map": [
-    { "tool": "Bash", "pattern": "send_mailing", "action": "send-mailing" },
-    { "tool": "Bash", "pattern": "\\brm\\b", "action": "delete-files" }
+    { "tool": "Bash|PowerShell", "pattern": "send_mailing", "action": "send-mailing" },
+    { "tool": "Bash|PowerShell", "pattern": "\\b(rm|del|Remove-Item)\\b", "action": "delete-files" }
   ]
 }
 ```
 
 Two lines of defence: permissions decide *who is asked*, the gate decides
 *whether the action may happen at all*. Check the whole setup with
-`kept-word doctor`.
+`kept-word doctor`. Every action in `hook_map` needs at least one rule that names
+it in `applies_to`; an action no rule names is always blocked.
 
 The exact permission syntax can change between Claude Code versions; check
 the current Claude Code documentation on settings if a rule is not applied.
@@ -104,7 +137,7 @@ the current Claude Code documentation on settings if a rule is not applied.
 
 1. Copy [`integrations/codex/AGENTS.snippet.md`](../integrations/codex/AGENTS.snippet.md)
    into your `AGENTS.md` and add one line per risky action:
-   "Send the newsletter only with `bin/gated send-newsletter -- python send_newsletter.py`.
+   "Send the newsletter only with `bin/send-newsletter`.
    Never run `send_newsletter.py` directly."
 2. In `~/.codex/config.toml` keep the agent inside the project and without
    network unless you approve:
@@ -118,8 +151,9 @@ the current Claude Code documentation on settings if a rule is not applied.
    ```
 
    Routine work inside the project then runs without questions. Anything that
-   reaches the outside world needs your approval, and the only command you
-   approve is `bin/gated ...`, which has already passed the gate.
+   reaches the outside world needs your approval. Approve only your launchers
+   (`bin/send-newsletter`); if you are shown `bin/gated ...`, read the whole line -
+   the gate checks the action's rules, not the command after `--`.
 
 Key names can change between Codex versions; check the current Codex
 documentation if one is not recognised.

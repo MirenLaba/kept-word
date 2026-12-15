@@ -4,6 +4,39 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.3.0] - unreleased
+
+### Changed
+- An action that no rule names is now a stop (`GATES-UNKNOWN-ACTION`); it used to
+  pass. A rule for `*` alone does not name an action.
+- `allow_override` is `false` unless you set it to `true`.
+- A repeated instruction is recorded again, so `--instruction latest` is always the
+  last one; only the same text twice in a row stays one entry.
+- `gated.sh` and `gated.ps1` accept only `--param` and `--override` before the
+  separator.
+- A `python` check must return `True`, `False` or `(True/False, "detail")`.
+- `docs/PERMISSIONS.md`: allow one small launcher per action instead of the wrapper
+  with any command.
+
+### Fixed
+- Input is read as UTF-8 on every system. On Windows, text outside the system code
+  page was recorded garbled and could let a blocked tool call through.
+- Every error in the PreToolUse hook exits with 2, so Claude Code does not go on.
+- `negate` no longer turns a check that could not run into a pass.
+- `sys.exit()` inside a `python` check no longer ends the gate.
+- `gated.sh` no longer uses `eval`: a line break in a parameter could skip the gate.
+- `gated.ps1` no longer runs the command when the gate was not found, and accepts
+  `KEPTWORD="python -m keptword"`.
+- A damaged `state.json` keeps the gates closed; files are replaced atomically and
+  written under a lock, so parallel runs lose nothing and ids stay unique.
+- Values that a shell would interpret are refused in string commands.
+- `timeout_seconds` also stops the processes a command has started.
+- Word documents: text after a text box in the same paragraph is inspected.
+- Windows paths match `hook_map` patterns written with `/`; the PowerShell tool is
+  covered by the shipped settings.
+- A rules file with a byte order mark is read; one that is not UTF-8 is explained.
+- `kept-word doctor` recognises hooks started with `python -m keptword`.
+
 ## [0.2.0] - unreleased
 
 ### Changed

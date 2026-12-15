@@ -2,7 +2,7 @@
   "settings": {
     "allow_override": true,
     "hook_map": [
-      { "tool": "Bash", "pattern": "(^|\\s)(rm|del|Remove-Item|rmdir)\\s", "action": "delete-files" }
+      { "tool": "Bash|PowerShell", "pattern": "(^|\\s)(rm|del|Remove-Item|rmdir)\\s", "action": "delete-files" }
     ]
   },
   "rules": [

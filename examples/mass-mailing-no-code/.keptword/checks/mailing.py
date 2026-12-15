@@ -1,6 +1,6 @@
 """Two checks for a newsletter, written so that a non-programmer can adjust them.
 
-Change only the three lines in CAPITALS below if your files or your limit differ.
+Change only the four lines in CAPITALS below if your files or your limit differ.
 """
 import csv
 import datetime

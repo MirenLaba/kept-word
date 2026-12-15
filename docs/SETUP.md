@@ -127,6 +127,6 @@ would not help you much:
 
 ## If it does not work
 
-See "Why doesn't it work for me?" in the [FAQ](../FAQ.md#why-doesnt-it-work-for-me-10-common-causes).
+See "Why doesn't it work for me?" in the [FAQ](../FAQ.md#why-doesnt-it-work-for-me-11-common-causes).
 The fastest first step: ask your assistant to run `kept-word doctor` and explain
 the result in plain words.

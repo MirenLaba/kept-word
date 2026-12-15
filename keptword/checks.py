@@ -7,7 +7,8 @@ Strings in a check may contain ``{name}`` placeholders (name = letters, digits, 
 A date placeholder may carry a strftime format: ``{today:%d.%m.%Y}``.
 A missing parameter makes the check fail - a gate never guesses.
 
-Any check may add ``"negate": true`` to invert its result.
+Any check may add ``"negate": true`` to invert its answer. A check that could not be
+carried out raises ``CannotDecide``: it has no answer, so it fails with or without ``negate``.
 The exact behaviour of every check is specified in docs/SPEC.md.
 """
 from __future__ import annotations
@@ -19,10 +20,12 @@ import importlib.util
 import io
 import os
 import re
+import signal
 import subprocess
+import tempfile
 import time
 import zipfile
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 Result = Tuple[bool, str]
 
@@ -31,8 +34,13 @@ _PLACEHOLDER = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]*)(?::([^{}]*))?\}")
 DATE_NAMES = ("today", "yesterday", "now")
 
 
-class MissingParam(Exception):
-    pass
+class CannotDecide(Exception):
+    """The check could not be carried out, so neither "passed" nor "failed" is known."""
+
+
+class MissingParam(CannotDecide):
+    def __init__(self, name: str) -> None:
+        super().__init__("parameter {%s} not given (use --param %s=...)" % (name, name))
 
 
 def _date_value(name: str, fmt: Optional[str]) -> str:
@@ -43,15 +51,19 @@ def _date_value(name: str, fmt: Optional[str]) -> str:
     return day.strftime(fmt) if fmt else day.isoformat()
 
 
-def fill(value: Any, ctx: Dict[str, Any]) -> Any:
+def fill(value: Any, ctx: Dict[str, Any], guard: Optional[Callable[[str, str], None]] = None) -> Any:
+    """Replace placeholders; ``guard(name, value)`` may refuse a value that comes from the caller."""
     if isinstance(value, str):
-        params = dict(ctx.get("params", {}))
+        given = ctx.get("params", {})
+        params = dict(given)
         params.setdefault("action", ctx.get("action", ""))
         params.setdefault("root", ctx.get("root", ""))
 
         def one(m: "re.Match[str]") -> str:
             name, fmt = m.group(1), m.group(2)
             if name in params:
+                if guard and (name in given or name == "action"):
+                    guard(name, str(params[name]))
                 return str(params[name])
             if name in DATE_NAMES:
                 return _date_value(name, fmt)
@@ -60,7 +72,7 @@ def fill(value: Any, ctx: Dict[str, Any]) -> Any:
         # (regex quantifiers such as {2,3}, JSON) stay as they are.
         return _PLACEHOLDER.sub(one, value)
     if isinstance(value, list):
-        return [fill(v, ctx) for v in value]
+        return [fill(v, ctx, guard) for v in value]
     return value
 
 
@@ -81,7 +93,7 @@ def file_fresh(chk: Dict[str, Any], ctx: Dict[str, Any]) -> Result:
     path = fill(chk["path"], ctx)
     found = _paths(path, ctx["root"])
     if not found:
-        return False, "not found: %s" % path
+        raise CannotDecide("not found: %s" % path)
     newest = max(found, key=os.path.getmtime)
     age_h = (time.time() - os.path.getmtime(newest)) / 3600.0
     limit = float(chk["max_age_hours"])
@@ -90,23 +102,58 @@ def file_fresh(chk: Dict[str, Any], ctx: Dict[str, Any]) -> Result:
     return False, "%s is %.1f h old - older than %s h" % (newest, age_h, limit)
 
 
+# Letters, digits and signs that no shell treats specially. Anything else in a value would be
+# read as shell code, and quoting cannot be made safe for both sh and cmd.exe.
+_SHELL_SAFE = re.compile(r"[\w@+=:,./\\-]*" if os.name == "nt" else r"[\w@+=:,./-]*")
+
+
+def _shell_guard(name: str, value: str) -> None:
+    if not _SHELL_SAFE.fullmatch(value):
+        raise CannotDecide("the value of {%s} has spaces or signs that a shell would interpret - "
+                           'write the command as a list: ["program", "{%s}"]' % (name, name))
+
+
+def _kill_tree(proc: "subprocess.Popen[bytes]") -> None:
+    """Stop the command together with the processes it started (a shell only passes them on)."""
+    if os.name == "nt":
+        taskkill = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "taskkill.exe")
+        try:
+            subprocess.run([taskkill, "/F", "/T", "/PID", str(proc.pid)], stdin=subprocess.DEVNULL,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+    else:
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except OSError:
+            pass
+    if proc.poll() is None:
+        proc.kill()
+    proc.wait()
+
+
 def command_exit_zero(chk: Dict[str, Any], ctx: Dict[str, Any]) -> Result:
-    cmd = chk["command"] if chk.get("literal") else fill(chk["command"], ctx)
+    shell = isinstance(chk["command"], str)
+    cmd = chk["command"] if chk.get("literal") else fill(chk["command"], ctx, _shell_guard if shell else None)
     timeout = float(chk.get("timeout_seconds", 60))
-    try:
-        proc = subprocess.run(
-            cmd, shell=isinstance(cmd, str), cwd=ctx["root"], capture_output=True,
-            text=True, timeout=timeout, encoding="utf-8", errors="replace",
-        )
-    except subprocess.TimeoutExpired:
-        return False, "command timed out after %ss" % timeout
-    except OSError as e:
-        return False, "command could not start: %s" % e
-    tail = (proc.stdout + proc.stderr).strip().splitlines()
-    last = tail[-1] if tail else ""
-    if proc.returncode == 0:
-        return True, "exit 0" + (": " + last if last else "")
-    return False, "exit %d%s" % (proc.returncode, ": " + last if last else "")
+    # Output goes to a file, not a pipe: a pipe kept open by a child would outlive the timeout.
+    with tempfile.TemporaryFile() as out:
+        try:
+            proc = subprocess.Popen(cmd, shell=shell, cwd=ctx["root"], stdin=subprocess.DEVNULL, stdout=out,
+                                    stderr=subprocess.STDOUT, start_new_session=os.name != "nt")
+        except OSError as e:
+            raise CannotDecide("command could not start: %s" % e)
+        try:
+            code = proc.wait(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            _kill_tree(proc)
+            raise CannotDecide("command timed out after %ss" % timeout)
+        out.seek(0)
+        tail = out.read().decode("utf-8", errors="replace").strip().splitlines()
+    detail = "exit %d%s" % (code, ": " + tail[-1] if tail else "")
+    if shell and code in (126, 127, 9009):   # the shell's own "cannot run" / "not found"
+        raise CannotDecide("command could not start: " + detail)
+    return code == 0, detail
 
 
 _TAG = re.compile(r"<[^>]+>")
@@ -123,7 +170,25 @@ def html_text(raw: str) -> str:
     return "\n".join(" ".join(line.split()) for line in t.splitlines() if line.strip())
 
 
-_RUN = re.compile(r"(?s)<w:tab/>|<w:t(?: [^>]*)?>(.*?)</w:t>")
+_WORD_TOKEN = re.compile(r"(?s)<w:p(?:\s[^>]*)?>|</w:p>|<w:tab/>|<w:t(?:\s[^>]*)?(?<!/)>(.*?)</w:t>")
+
+
+def _paragraphs(xml: str) -> List[str]:
+    """Text of each <w:p>. Paragraphs nest: a text box sits inside the paragraph it is anchored to."""
+    paragraphs: List[List[str]] = []
+    open_now: List[List[str]] = []
+    for m in _WORD_TOKEN.finditer(xml):
+        token = m.group(0)
+        if re.match(r"<w:p[\s>]", token):
+            if not token.endswith("/>"):
+                paragraphs.append([])
+                open_now.append(paragraphs[-1])
+        elif token == "</w:p>":
+            if open_now:
+                open_now.pop()
+        elif open_now:
+            open_now[-1].append("\t" if m.group(1) is None else m.group(1))
+    return [htmlmod.unescape("".join(parts)) for parts in paragraphs]
 
 
 def docx_text(path: str) -> str:
@@ -133,12 +198,7 @@ def docx_text(path: str) -> str:
         names = [n for n in z.namelist() if re.match(
             r"word/(document|header\d*|footer\d*|footnotes|endnotes)\.xml$", n)]
         for n in sorted(names, key=lambda x: (x != "word/document.xml", x)):
-            xml = z.read(n).decode("utf-8", errors="replace")
-            for para in re.findall(r"(?s)<w:p[ >].*?</w:p>", xml):
-                parts = [m.group(1) if m.group(1) is not None else "\t" for m in _RUN.finditer(para)]
-                line = htmlmod.unescape("".join(parts))
-                if line.strip():
-                    out.append(line)
+            out += [p for p in _paragraphs(z.read(n).decode("utf-8", errors="replace")) if p.strip()]
     return "\n".join(out)
 
 
@@ -197,13 +257,13 @@ def regex_absent(chk: Dict[str, Any], ctx: Dict[str, Any]) -> Result:
     if not files:
         if chk.get("missing_ok"):
             return True, "no file matches %s (missing_ok)" % path
-        return False, "no file to inspect: %s" % path
+        raise CannotDecide("no file to inspect: %s" % path)
     skipped = 0
     for p in files:
         try:
             text = _extract(p, chk.get("extract", "raw"))
         except (OSError, zipfile.BadZipFile, KeyError) as e:
-            return False, "could not read %s: %s" % (p, e)   # unreadable = not inspected = fail closed
+            raise CannotDecide("could not read %s: %s" % (p, e))
         if cond and not cond.search(text):
             skipped += 1
             continue
@@ -217,22 +277,23 @@ def regex_absent(chk: Dict[str, Any], ctx: Dict[str, Any]) -> Result:
 def python_check(chk: Dict[str, Any], ctx: Dict[str, Any]) -> Result:
     spec_str = fill(chk["callable"], ctx)
     if ":" not in spec_str:
-        return False, "callable must look like 'file.py:function'"
+        raise CannotDecide("callable must look like 'file.py:function'")
     file_part, func_name = spec_str.rsplit(":", 1)
     path = file_part if os.path.isabs(file_part) else os.path.join(ctx["rules_dir"], file_part)
     if not os.path.exists(path):
-        return False, "python check file not found: %s" % path
-    spec = importlib.util.spec_from_file_location("gates_custom_check", path)
+        raise CannotDecide("python check file not found: %s" % path)
+    spec = importlib.util.spec_from_file_location("keptword_custom_check", path)
     module = importlib.util.module_from_spec(spec)
     try:
         spec.loader.exec_module(module)  # type: ignore[union-attr]
         func = getattr(module, func_name)
         out = func(dict(ctx))
-    except Exception as e:  # a broken check fails closed
-        return False, "python check raised %s: %s" % (type(e).__name__, e)
-    if isinstance(out, tuple):
-        return bool(out[0]), str(out[1]) if len(out) > 1 else ""
-    return bool(out), "returned %r" % (out,)
+    except (Exception, SystemExit) as e:  # sys.exit(0) in a check must not end the gate with "pass"
+        raise CannotDecide("python check raised %s: %s" % (type(e).__name__, e))
+    ok, detail = out if isinstance(out, tuple) and len(out) == 2 else (out, "returned %r" % (out,))
+    if not isinstance(ok, bool):
+        raise CannotDecide('python check must return True, False or (True/False, "detail"), got %r' % (out,))
+    return ok, str(detail)
 
 
 CHECKS = {
@@ -247,8 +308,8 @@ CHECKS = {
 def run(chk: Dict[str, Any], ctx: Dict[str, Any]) -> Result:
     try:
         ok, detail = CHECKS[chk["type"]](chk, ctx)
-    except MissingParam as e:
-        return False, "parameter {%s} not given (use --param %s=...)" % (e.args[0], e.args[0])
+    except CannotDecide as e:
+        return False, str(e)
     except Exception as e:  # any failure inside a check is a failed check - never a pass
         return False, "check could not run (%s: %s)" % (type(e).__name__, e)
     if chk.get("negate"):

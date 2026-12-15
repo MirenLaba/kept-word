@@ -1,0 +1,2 @@
+# the shell wrapper must keep LF line ends on Windows too
+* text=auto eol=lf

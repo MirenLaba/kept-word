@@ -6,6 +6,3 @@ dist/
 .venv/
 # runtime data of KeptWord in this repository itself
 /.keptword/
-# internal notes for the maintainers - never published
-/ПОЯСНЕННЯ_ДЛЯ_МІРЕН.md
-/docs/REPLY_TEMPLATES.uk.md

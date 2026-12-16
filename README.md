@@ -16,6 +16,20 @@ a practical tool for human authorship and control in work with AI.
 
 [Українською](README.uk.md) · **[Set up in 10 minutes](docs/SETUP.md)** · [For AI agents: AGENTS.md](AGENTS.md) · [Permissions recipe](docs/PERMISSIONS.md) · [Specification](docs/SPEC.md) · [FAQ](FAQ.md) · [Claude Code](integrations/claude-code/README.md) · [Codex / AGENTS.md](integrations/codex/README.md) · [Examples](examples/)
 
+![A gate stops a newsletter: an unsubscribed address and an unfilled name](docs/media/1_gate.gif)
+
+## Is this your problem?
+
+| What people say | What KeptWord does |
+|---|---|
+| "Claude ignores my CLAUDE.md", "Codex ignores AGENTS.md" | the rule becomes a check that runs before the action |
+| "It forgets my instructions after compaction" | a snapshot before, and no gated action until the files are re-read ([demo](docs/media/2_compaction.gif)) |
+| "It said done, but nothing was done" | "done" needs a file or a command as evidence ([demo](docs/media/3_done_with_proof.gif)) |
+| "I click Allow all day" | routine runs on its own, risky actions go through a gate |
+| "I correct it, it agrees, and does it again" | each stop is queued until the rule or the system is improved |
+
+It also works for office work: mailings, documents, spreadsheets, people's data.
+
 ## What's inside: one solution in five parts
 
 1. **Gates before the action, each with its "why".** *The agent knows the rule

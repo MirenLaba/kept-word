@@ -207,7 +207,7 @@ coherence of the whole: rules, gates and checks, one source of truth, memory
 and decision logs kept in her own files. The same failures kept coming back -
 a rule the agent could quote but broke, details lost after compaction, "done"
 without a result. Each failure became a gate. This repository is a general
-version of that idea, so that anyone can use it with their own rules.
+version of that idea, so that anyone can apply it to their own needs.
 
 ## Status
 

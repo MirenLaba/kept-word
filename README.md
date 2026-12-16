@@ -9,10 +9,10 @@ risky actions, proof before every "done".*
 Guardrails for Claude Code, Codex and any agent that reads `AGENTS.md` - for
 people and teams who run e-mail, documents, files and people's data with AI,
 **without programming**. You write your rules in plain language, each one
-growing out of a mistake that really happened (its `why`). Built independently
-and used every day in the work of the MiREN Institute of Living Education
-since September 2026. It is a practical tool for the human authorship and
-control that the [AI Autonomy Standard](<STANDARD_URL>) measures.
+growing out of a mistake that really happened (its `why`). It grew out of a
+working system that the MiREN Institute of Living Education has used every day
+since September 2026; this open version was written anew in December 2026. It is
+a practical tool for human authorship and control in work with AI.
 
 [Українською](README.uk.md) · **[Set up in 10 minutes](docs/SETUP.md)** · [For AI agents: AGENTS.md](AGENTS.md) · [Permissions recipe](docs/PERMISSIONS.md) · [Specification](docs/SPEC.md) · [FAQ](FAQ.md) · [Claude Code](integrations/claude-code/README.md) · [Codex / AGENTS.md](integrations/codex/README.md) · [Examples](examples/)
 
@@ -191,9 +191,9 @@ and the cases are covered by tests, see [`tests/test_fail_closed.py`](tests/test
 
 ## Story
 
-This tool comes from a working system, not from a lab. It was built
-independently and has been used every day in the work of the Institute
-since September 2026.
+This tool comes from a working system, not from a lab. The Institute has used
+that system every day since September 2026; this open version was written anew in
+December 2026.
 
 Its author, **Iryna Laba (Miren)**, is a psychologist, writer, researcher and
 system architect. She founded the **MiREN Institute of Living Education** in
@@ -206,12 +206,8 @@ In such a system, quality cannot rest on reading code. It rests on the
 coherence of the whole: rules, gates and checks, one source of truth, memory
 and decision logs kept in her own files. The same failures kept coming back -
 a rule the agent could quote but broke, details lost after compaction, "done"
-without a result. Each failure became a gate. This repository is a general,
-rewritten version of that idea, so that anyone can use it with their own rules.
-
-It is part of a wider effort towards an open standard for measuring the
-autonomy, independence, self-sufficiency, safety and human authorship of work
-done with AI: `<STANDARD_URL>`.
+without a result. Each failure became a gate. This repository is a general
+version of that idea, so that anyone can use it with their own rules.
 
 ## Status
 

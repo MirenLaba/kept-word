@@ -117,10 +117,10 @@ share is the method: every mistake becomes a gate with its reason, every stop
 improves the system. [docs/SETUP.md](docs/SETUP.md#what-we-do-not-publish-and-how-to-build-your-own)
 shows how to collect your own rules in one week of normal work.
 
-**24. Can I use this without your system or the AI Autonomy Standard?**
-Yes. KeptWord works on its own, with any agent. If you use the standard,
-KeptWord gives you evidence for its human-authorship and safety questions:
-a verbatim log of instructions, a journal of gates, a review queue of stops.
+**24. Can I use this without your system?**
+Yes. KeptWord works on its own, with any agent. It also leaves you evidence of
+human authorship and control: a verbatim log of instructions, a journal of
+gates, a review queue of stops.
 
 ## Why doesn't it work for me? (11 common causes)
 
